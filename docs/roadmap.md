@@ -1,6 +1,6 @@
 # Mealz roadmap
 
-**Last updated:** 2026-10-06
+**Last updated:** 2026-12-06
 
 This roadmap records recent releases and later product directions. Release
 numbers are proposed sequencing, not deployment promises.
@@ -61,6 +61,22 @@ and draft retry/conflict recovery. [Stage 3](release-v0.23.0-stage-3.md) adds a 
 generation deadline, classified retries and cancellation of stale browser work.
 Release preparation and preview/live verification remain outstanding. All changes
 are local and unreleased.
+
+## React + TypeScript rebuild investigation
+
+A separate frontend rebuild is being investigated to support learning React,
+improve mobile UX and loading, and consider offline household shopping while
+preserving current features and infrastructure. Production remains on the existing
+app until a working replacement and transition plan are accepted.
+
+See the [living rebuild plan](react-typescript-rebuild-plan.md) for confirmed
+requirements, source findings, feature parity, decision options with pros/cons,
+validation, and the session log. Update that plan after each substantive rebuild
+turn. Vite + React + TypeScript, a frontend directory in this repo, and offline reads
+plus queued shopping state are accepted. The rebuild branch now includes password sign-in/read adapters, offline downloads,
+sample shopping persistence, and a tested queue core. Hosted acceptance and live
+queue replay remain pending; a preview-only branch hosts the React build.
+No release date is promised.
 
 ## Later opportunities
 
