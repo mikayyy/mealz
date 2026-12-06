@@ -8,7 +8,8 @@
   const pending=new Set();
 
   function itemKey(item){return String(item.id||item.key||item.source_key||groceryKey(item))}
-  function currentItems(){return groceryData().filter(item=>!item.deleted).map(item=>({...item,key:itemKey(item),shoppingCategory:shopping.shoppingCategory(item.category),sundry:shopping.isSundry(item.name)}))}
+  // Rows saved before the recipe-only rules (water, salt, pepper) are hidden without a rebuild; manual rows always show.
+  function currentItems(){return groceryData().filter(item=>!item.deleted&&(item.source==='manual'||!shopping.isRecipeOnly(item.name))).map(item=>({...item,key:itemKey(item),shoppingCategory:shopping.shoppingCategory(item.category),sundry:shopping.isSundry(item.name)}))}
   function formFields(item={}){
     const quantity=item.quantity==null?'':item.quantity;
     return `<div class=grocery-form-grid><label>item<input name=name required maxlength=120 value="${esc(item.name||'')}" placeholder="e.g. limes"></label><label>quantity<input name=quantity inputmode=decimal type=number min=0 max=100000 step=any value="${esc(quantity)}" placeholder="optional"></label><label>unit<input name=unit maxlength=40 value="${esc(item.unit||'')}" placeholder="e.g. bags"></label><label>section<select name=category>${CATEGORIES.map(category=>`<option ${category===(item.category||'Produce')?'selected':''}>${esc(category)}</option>`).join('')}</select></label></div>`;

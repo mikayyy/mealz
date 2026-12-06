@@ -71,24 +71,52 @@ test('incompatible package units remain separate and unknown quantities do not u
 });
 
 test('sundry classification is name-based and excludes ordinary pantry purchases',()=>{
-  for(const name of ['rice','white rice','brown rice','jasmine rice','basmati rice','long-grain rice','long-grain white rice','pearl couscous','Moroccan couscous','neutral cooking oil','olive oil','Kosher salt','black pepper','ground cumin','garlic powder','smoked paprika','red pepper flakes','oregano','cinnamon'])assert.equal(shopping.isSundry(name),true,name);
-  for(const name of ['black beans','pasta','canned tomatoes','broth','breadcrumbs','flour','honey','coconut milk','sesame oil','wild rice','rice vinegar'])assert.equal(shopping.isSundry(name),false,name);
+  for(const name of ['rice','white rice','brown rice','jasmine rice','basmati rice','long-grain rice','long-grain white rice','pearl couscous','Moroccan couscous','neutral cooking oil','olive oil','extra-virgin olive oil','ground cumin','dried oregano','ground cinnamon','bay leaves','chili flakes','Italian seasoning','cooking spray','sugar','all-purpose flour','baking soda','vanilla extract','honey','unsalted butter','cooked rice','garlic powder','smoked paprika','red pepper flakes','oregano','cinnamon'])assert.equal(shopping.isSundry(name),true,name);
+  for(const name of ['black beans','pasta','canned tomatoes','broth','breadcrumbs','coconut milk','ground turkey','dried cranberries','heavy cream','sesame oil','wild rice','rice vinegar'])assert.equal(shopping.isSundry(name),false,name);
   assert.equal(shopping.isSundry('finely ground cumin'),true);
 });
 
-test('salt and pepper consolidate without mutating recipes; optional ingredients stay off the list',()=>{
+test('water, ice, and salt and pepper stay on the recipe but never reach the grocery list',()=>{
+  for(const name of ['water','Water','cold water','boiling water','1/2 cup water','ice','ice water','reserved pasta water','salt','Kosher salt','sea salt','black pepper','freshly ground black pepper','salt and pepper','Salt and pepper to taste','salt & pepper','salt to taste','pinch of salt','kosher salt and freshly ground black pepper'])assert.equal(shopping.isRecipeOnly(name),true,name);
+  for(const name of ['water chestnuts','coconut water','bell pepper','red pepper','jalapeno pepper','garlic salt','celery salt','watermelon','watercress'])assert.equal(shopping.isRecipeOnly(name),false,name);
   /** @type {Array<{ingredients:Array<Partial<import('../types.js').Ingredient>>}>} */
   const meals=[{ingredients:[
     {name:'kosher salt',quantity:1,unit:'tsp',category:'Pantry'},
     {name:'black pepper',quantity:1,unit:'tsp',category:'Pantry'},
-    {name:'parsley, chopped',quantity:1,unit:'bunch',category:'Produce',optional:true}
-  ]},{ingredients:[{name:'Kosher salt',quantity:1,unit:'tbsp',category:'Pantry'}]}];
+    {name:'water',quantity:2,unit:'cups',category:'Other'},
+    {name:'parsley, chopped',quantity:1,unit:'bunch',category:'Produce',optional:true},
+    {name:'lime',quantity:2,unit:'whole',category:'Produce'}
+  ]},{ingredients:[{name:'Salt and pepper to taste',quantity:null,unit:null,category:'Pantry'}]}];
   const original=structuredClone(meals);
   assert.deepEqual(shopping.consolidateGroceries(meals),[
-    {name:'kosher salt',quantity:1.33,unit:'tbsp',category:'Pantry',source_key:'kosher salt::volume'},
-    {name:'black pepper',quantity:1,unit:'tsp',category:'Pantry',source_key:'black pepper::volume'}
+    {name:'lime',quantity:2,unit:'whole',category:'Produce',source_key:'lime::count'}
   ]);
   assert.deepEqual(meals,original);
+});
+
+test('arbitrary recipe variants merge into the one product the household buys',()=>{
+  /** @type {Array<{ingredients:Array<Partial<import('../types.js').Ingredient>>}>} */
+  const meals=[{ingredients:[
+    {name:'reduced-fat coconut milk',quantity:1,unit:'can',category:'Pantry'},
+    {name:'large eggs',quantity:2,unit:null,category:'Dairy & Eggs'},
+    {name:'low-sodium chicken broth',quantity:2,unit:'cups',category:'Pantry'},
+    {name:'juice of 1 lemon',quantity:1,unit:'whole',category:'Produce'}
+  ]},{ingredients:[
+    {name:'full-fat coconut milk',quantity:1.5,unit:'cups',category:'Pantry'},
+    {name:'eggs',quantity:3,unit:'whole',category:'Dairy & Eggs'},
+    {name:'chicken broth',quantity:3,unit:'cups',category:'Pantry'},
+    {name:'lemon, juiced',quantity:1,unit:'whole',category:'Produce'}
+  ]}];
+  assert.deepEqual(shopping.consolidateGroceries(meals),[
+    {name:'full-fat coconut milk',quantity:2,unit:'can',category:'Pantry',source_key:'coconut milk::package:can'},
+    {name:'egg',quantity:5,unit:'whole',category:'Dairy & Eggs',source_key:'egg::count'},
+    {name:'chicken broth',quantity:2,unit:'carton',category:'Pantry',source_key:'chicken broth::package:carton'},
+    {name:'lemon',quantity:2,unit:'whole',category:'Produce',source_key:'lemon::count'}
+  ]);
+  assert.deepEqual(shopping.consolidateGroceries([{ingredients:[{name:'eggs',quantity:3,unit:'whole'},{name:'large eggs',quantity:2,unit:null},{name:'cilantro',quantity:null,unit:null}]}]).map(item=>[item.name,item.quantity,item.unit]),[['egg',5,'whole'],['cilantro',null,null]]);
+  assert.equal(shopping.shoppingName('extra-virgin olive oil'),'olive oil');
+  assert.equal(shopping.shoppingName('ground turkey'),'ground turkey');
+  assert.equal(shopping.shoppingName('dried cranberries'),'dried cranberry');
 });
 
 test('a new generated sundry starts inactive while the same-week source key carries intent',()=>{
@@ -104,11 +132,11 @@ test('modified rows, manual intent, and deleted generated sundries survive recon
   /** @type {Array<Partial<import('../types.js').GroceryItem> & {source:'generated'|'manual',source_key:string|null,user_modified:boolean,deleted:boolean}>} */
   const prior=[
     {name:'oil for roast',quantity:4,unit:'tbsp',category:'Pantry',source:'generated',source_key:'olive oil::volume',checked:false,needed_this_week:true,user_modified:true,deleted:false},
-    {name:'black pepper',quantity:1,unit:'tsp',category:'Pantry',source:'generated',source_key:'black pepper::volume',checked:false,needed_this_week:false,user_modified:false,deleted:true},
+    {name:'cumin',quantity:1,unit:'tsp',category:'Pantry',source:'generated',source_key:'cumin::volume',checked:false,needed_this_week:false,user_modified:false,deleted:true},
     {name:'cumin',quantity:1,unit:'jar',category:'Pantry',source:'manual',source_key:null,checked:true,needed_this_week:true,user_modified:true,deleted:false}
   ];
   /** @type {Array<{ingredients:Array<Partial<import('../types.js').Ingredient>>}>} */
-  const meals=[{ingredients:[{name:'olive oil',quantity:1,unit:'tbsp',category:'Pantry'},{name:'black pepper',quantity:2,unit:'tsp',category:'Pantry'}]}];
+  const meals=[{ingredients:[{name:'olive oil',quantity:1,unit:'tbsp',category:'Pantry'},{name:'ground cumin',quantity:2,unit:'tsp',category:'Pantry'}]}];
   assert.deepEqual(shopping.reconcileGroceries(prior,meals),prior);
 });
 

@@ -23,8 +23,26 @@
     'olive oil','avocado oil','vegetable oil','canola oil','neutral cooking oil',
     'salt','table salt','kosher salt','sea salt','pepper','black pepper','ground black pepper',
     'garlic powder','onion powder','cumin','ground cumin','paprika','smoked paprika','chili powder',
-    'cayenne','cayenne pepper','red pepper flake','oregano','coriander','ground coriander','turmeric','cinnamon'
+    'cayenne','cayenne pepper','red pepper flake','oregano','coriander','ground coriander','turmeric','cinnamon',
+    'thyme','bay leaf','chili flake','italian seasoning','garlic salt','cooking spray','nonstick cooking spray',
+    'sugar','granulated sugar','brown sugar','powdered sugar','flour','all-purpose flour','baking soda','baking powder',
+    'vanilla extract','vanilla','honey','cornstarch','butter'
   ]);
+  // Spices and herbs whose "dried"/"ground" prefix is just recipe wording, not a different purchase.
+  const SPICE_BASES=new Set(['oregano','thyme','basil','rosemary','sage','parsley','dill','cumin','coriander','turmeric','cinnamon',
+    'ginger','nutmeg','paprika','cayenne','cayenne pepper','chili powder','garlic powder','onion powder','italian seasoning','bay leaf','clove','allspice','cardamom']);
+  // Variant words the recipe engine picks arbitrarily; the shopper buys one form, so they merge.
+  const VARIANT_WORDS=new Set(['reduced-fat','low-fat','full-fat','lite','light','fat-free','low-sodium','reduced-sodium','no-salt-added',
+    'unsalted','salted','organic','extra-virgin','large','medium','small','extra-large','jumbo','cooked','leftover','day-old','store-bought','homemade']);
+  // Items with a known store package: recipe volumes roll up into whole packages.
+  // perPackageTsp is the package's volume in teaspoons (1 cup = 48 tsp, 1 fl oz = 6 tsp).
+  const PURCHASE_UNITS={
+    'coconut milk':{name:'full-fat coconut milk',unit:'can',perPackageTsp:81,aliases:['can','cans']},
+    'chicken broth':{name:'chicken broth',unit:'carton',perPackageTsp:192,aliases:['carton','cartons','box','boxes']},
+    'vegetable broth':{name:'vegetable broth',unit:'carton',perPackageTsp:192,aliases:['carton','cartons','box','boxes']}
+  };
+  // Never on the grocery list: water in any form, ice, and salt/pepper in any form. Recipes still show them.
+  const SALT_PEPPER_WORDS=new Set(['salt','pepper','black','ground','kosher','sea','table','flaky','coarse','fine','and','to','taste','pinch','of','a','few','dash','season','plus','more','white','peppercorn']);
   const PREPARATION_WORDS=new Set([
     'chopped','diced','minced','sliced','grated','shredded','peeled','seeded',
     'cored','cubed','julienned','crushed','drained','rinsed','thawed','softened',
@@ -76,6 +94,36 @@
     value=words.join(' ').replace(/^cloves? (?:of )?garlic$/,'garlic').replace(/^garlic cloves?$/,'garlic');
     return singularizeLastWord(value).replace(/\s+/g,' ').trim();
   }
+  /**
+   * Shopping identity: what the household would actually pick up at the store.
+   * Merges arbitrary recipe variants ("reduced-fat coconut milk", "large eggs",
+   * "extra-virgin olive oil", "dried oregano") into one purchasable name.
+   * @param {unknown} name
+   * @returns {string}
+   */
+  function shoppingName(name){
+    let value=String(name||'').trim().toLowerCase();
+    value=value.replace(/\bextra[ -]virgin\b/g,'extra-virgin').replace(/\b(reduced|low|full|no)[ -](fat|sodium)\b/g,'$1-$2')
+      .replace(/\bno[ -]salt[ -]added\b/g,'no-salt-added').replace(/\bfat[ -]free\b/g,'fat-free').replace(/\bextra[ -]large\b/g,'extra-large')
+      .replace(/\bto taste\b/g,' ').replace(/^(?:a )?(?:pinch|dash|splash|squeeze) of /,'')
+      .replace(/^(?:juice|zest) (?:and (?:juice|zest) )?of (?:\d+(?:\/\d+)? |an? |one |half (?:an? )?)?/,'')
+      .replace(/\b\d+(?:\/\d+)?\b/g,' ');
+    let cleaned=cleanGroceryName(value);
+    cleaned=cleaned.split(' ').filter(word=>!VARIANT_WORDS.has(word)).join(' ').trim();
+    const spice=cleaned.replace(/^(?:dried|ground) /,'');
+    if(spice!==cleaned&&SPICE_BASES.has(spice))cleaned=spice;
+    if(cleaned==='egg white'||cleaned==='egg yolk')cleaned='egg';
+    return cleaned;
+  }
+  /** @param {unknown} name @returns {boolean} */
+  function isRecipeOnly(name){
+    const value=shoppingName(name);
+    if(!value)return false;
+    if(/\bwater\b/.test(value)&&!/\b(?:chestnut|coconut water|sparkling|seltzer|tonic|soda)\b/.test(value))return true;
+    if(/^(?:crushed )?ice(?: cube)?$/.test(value))return true;
+    const words=value.replace(/&/g,' and ').split(/\s+/).filter(Boolean);
+    return words.some(word=>word==='salt'||word==='pepper'||word==='peppercorn')&&words.every(word=>SALT_PEPPER_WORDS.has(word));
+  }
   /** @param {string} name @param {string} unit @returns {string} */
   function unitFamily(name,unit){
     if(name==='garlic'&&(unit==='clove'||unit==='bulb'))return 'garlic-count';
@@ -104,11 +152,28 @@
     if(family==='count')return {quantity:rounded(quantity),unit:'whole'};
     return {quantity:rounded(quantity),unit:family==='unspecified'?null:family};
   }
+  /**
+   * Packaged items roll volume and package units into one family so two recipes
+   * asking for "1 can" and "1.5 cups" become one row of whole packages.
+   * @param {string} name @param {string} unit @returns {string}
+   */
+  function purchaseFamily(name,unit){
+    const pack=PURCHASE_UNITS[name];
+    if(pack&&(unit===''||pack.aliases.includes(unit)||['tsp','tbsp','cup','oz'].includes(unit)))return `package:${pack.unit}`;
+    return unitFamily(name,unit);
+  }
+  /** @param {number} quantity @param {string} name @param {string} unit @returns {number} */
+  function packageBaseQuantity(quantity,name,unit){
+    const pack=PURCHASE_UNITS[name];
+    if(unit===''||pack.aliases.includes(unit))return quantity*pack.perPackageTsp;
+    if(unit==='oz')return quantity*6;
+    return toBaseQuantity(quantity,'volume',unit);
+  }
   /** @param {unknown} name @returns {boolean} */
-  function isSundry(name){return SUNDRIES.has(cleanGroceryName(name))}
+  function isSundry(name){const value=shoppingName(name);return SUNDRIES.has(value)||SUNDRIES.has(cleanGroceryName(name))}
   /** @param {Partial<import('./types.js').Ingredient> & {source_key?:string}} item @returns {string} */
   function grocerySourceKey(item){
-    const name=cleanGroceryName(item?.name),unit=normalizeUnit(item?.unit),family=unitFamily(name,unit);
+    const name=shoppingName(item?.name),unit=normalizeUnit(item?.unit),family=purchaseFamily(name,unit);
     return item?.source_key||`${name}::${family}`;
   }
   /**
@@ -119,18 +184,28 @@
   function consolidateGroceries(meals){
     const map=new Map();
     for(const meal of meals||[])for(const ingredient of meal?.ingredients||[]){
-      if(ingredient?.optional)continue;
-      const name=cleanGroceryName(ingredient?.name);if(!name)continue;
-      const unit=normalizeUnit(ingredient?.unit),family=unitFamily(name,unit),source_key=`${name}::${family}`;
+      if(ingredient?.optional||isRecipeOnly(ingredient?.name))continue;
+      const name=shoppingName(ingredient?.name);if(!name)continue;
+      const unit=normalizeUnit(ingredient?.unit),family=purchaseFamily(name,unit),source_key=`${name}::${family}`;
       const rawQuantity=numericQuantity(ingredient?.quantity);
-      const baseQuantity=rawQuantity===null?null:toBaseQuantity(rawQuantity,family,unit);
+      const baseQuantity=rawQuantity===null?null:family.startsWith('package:')?packageBaseQuantity(rawQuantity,name,unit):toBaseQuantity(rawQuantity,family,unit);
       const existing=map.get(source_key);
       if(existing){
         existing.baseQuantity=existing.baseQuantity===null||baseQuantity===null?null:existing.baseQuantity+baseQuantity;
         if(shoppingCategory(existing.category)==='Misc'&&shoppingCategory(ingredient?.category)!=='Misc')existing.category=ingredient.category;
       }else map.set(source_key,{name,category:ingredient?.category||'Other',family,baseQuantity,source_key});
     }
-    return [...map.values()].map(item=>{
+    // "2 eggs" (no unit) and "3 whole eggs" are the same purchase: fold unitless amounts into the count row.
+    const rows=[],placed=new Set();
+    for(const item of map.values()){
+      const count=item.family==='unspecified'&&item.baseQuantity!==null?map.get(`${item.name}::count`):null;
+      const row=count||item;
+      if(count)count.baseQuantity=count.baseQuantity===null?null:count.baseQuantity+item.baseQuantity;
+      if(!placed.has(row)){placed.add(row);rows.push(row)}
+    }
+    return rows.map(item=>{
+      const pack=item.family.startsWith('package:')?PURCHASE_UNITS[item.name]:null;
+      if(pack)return {name:pack.name,quantity:item.baseQuantity===null?null:Math.max(1,Math.ceil(item.baseQuantity/pack.perPackageTsp-0.05)),unit:pack.unit,category:item.category,source_key:item.source_key};
       const amount=shopperQuantity(item.baseQuantity,item.family);
       return {name:item.name,quantity:amount.quantity,unit:amount.unit,category:item.category,source_key:item.source_key};
     });
@@ -178,5 +253,5 @@
     }
     return [...carried,...manual].map(({id,weekly_plan_id,created_at,updated_at,...item})=>item);
   }
-  return {SHOPPING_CATEGORY_ORDER,shoppingCategory,categoryRank,normalizeUnit,cleanGroceryName,isSundry,grocerySourceKey,consolidateGroceries,reconcileGroceries};
+  return {SHOPPING_CATEGORY_ORDER,shoppingCategory,categoryRank,normalizeUnit,cleanGroceryName,shoppingName,isRecipeOnly,isSundry,grocerySourceKey,consolidateGroceries,reconcileGroceries};
 });
