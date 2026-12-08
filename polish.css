@@ -9,3 +9,6 @@
 .week-view-switch,.breadcrumb-back{flex:0 0 auto;padding:6px 8px;font-size:12px;font-weight:650;color:var(--ink);background:var(--surface);border:1px solid var(--grey-300);border-radius:0}
 .week-view-switch:hover,.breadcrumb-back:hover{border-color:var(--ink);background:var(--grey-100)}
 @media(max-width:380px){.breadcrumb-row{gap:8px}.breadcrumb-nav{font-size:11px;gap:5px}.breadcrumb-context{font-size:11px}.week-view-switch,.breadcrumb-back{padding:6px;font-size:11px}}
+
+/* iOS Safari zooms into any text field under 16px. */
+input,textarea,select{font-size:16px}

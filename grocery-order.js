@@ -52,7 +52,7 @@
     const staplesSection=staples.length?`<section class="category grocery-staples"><button type=button class=grocery-staples-toggle data-grocery-action=toggle-staples aria-expanded="${staplesOpen}"><span><span class=grocery-staples-title>staples this week</span><span class=grocery-summary-count>${staples.length} used in recipes · probably at home</span></span><span class=grocery-staples-hint>${staplesOpen?'hide':'show'}</span></button>${staplesOpen?`<p class="small grocery-staples-note">add only what you're low on. it moves into its aisle with a staple tag.</p>${staples.sort((a,b)=>a.name.localeCompare(b.name)).map(stapleRow).join('')}`:''}</section>`:'';
     app.innerHTML=`<h1>grocery list</h1><p class=subtle>${onList.length?`${toBuy} to buy · ${onList.length-toBuy} in the cart`:'combined across this week\'s recipes.'}</p>${cloudNote()}${groceryUiError?`<div class="status status--error">${esc(groceryUiError)}</div>`:''}<div class=grocery-toolbar><button class="secondary ${editMode?'grocery-edit-on':''}" type=button data-grocery-action=edit-mode aria-pressed="${editMode}">${editMode?'done':'edit list'}</button><button class=secondary type=button data-grocery-action=show-add>${showAdd?'close':'add item'}</button></div>${editMode?'<p class="small grocery-edit-hint">tap an item to change or delete it.</p>':''}${showAdd?groceryForm():''}${categories.map(category=>{const rows=onList.filter(item=>item.shoppingCategory===category).sort((a,b)=>(a.checked?1:0)-(b.checked?1:0)||a.name.localeCompare(b.name));return `<section class=category><h3>${esc(category)}</h3>${rows.map(row).join('')}</section>`}).join('')}${onList.length?'':'<div class="status status--info">nothing to buy yet. add an item, or add a staple below.</div>'}${staplesSection}${toastHtml()}`;
     wire();
-    if(typeof addWeekContext==='function')addWeekContext();
+    if(globalThis.MealzChrome?.groceries)globalThis.MealzChrome.groceries();else if(typeof addWeekContext==='function')addWeekContext();
     if(animateKey&&Object.keys(before).length)requestAnimationFrame(()=>{
       document.querySelectorAll('.grocery-item[data-key]').forEach(el=>{const old=before[el.dataset.key];if(old==null)return;const delta=old-el.getBoundingClientRect().top;if(Math.abs(delta)>1)el.animate([{transform:`translateY(${delta}px)`},{transform:'translateY(0)'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'})});
     });
@@ -66,14 +66,18 @@
     return {name:String(data.get('name')||'').trim(),quantity:raw===''?null:Number(raw),unit:String(data.get('unit')||'').trim()||null,category:String(data.get('category')||'Other')};
   }
   let mutationQueue=Promise.resolve();
-  async function mutate(method,payload){
-    const scope=storageKey,planId=s.planId,start=s.viewWeekStart||planningWeekStart();
+  // A delete names its week and item explicitly, so it is still sent after the
+  // person moves to another week (keepalive lets it finish if the app closes).
+  async function mutate(method,payload,{evenIfMoved=false,plan=s.planId,week=s.viewWeekStart||planningWeekStart()}={}){
+    const scope=storageKey,planId=plan,start=week;
     const task=mutationQueue.then(async()=>{
-      if(storageKey!==scope||s.planId!==planId)return {ignored:true};
-      const result=await apiJson('/api/plan',{method,headers:{'Content-Type':'application/json'},body:JSON.stringify({planId,expectedRevision:s.weekRevisions?.[start],...payload})});
-      if(storageKey!==scope||s.planId!==planId)return {ignored:true};
-      rememberWeekRevision(start,result);return result;
-    }).catch(error=>{if(storageKey!==scope||s.planId!==planId)return {ignored:true};throw error});
+      if(storageKey!==scope||(!evenIfMoved&&s.planId!==planId))return {ignored:true};
+      const result=await apiJson('/api/plan',{method,keepalive:evenIfMoved,headers:{'Content-Type':'application/json'},body:JSON.stringify({planId,expectedRevision:s.weekRevisions?.[start],...payload})});
+      if(storageKey!==scope)return {ignored:true};
+      rememberWeekRevision(start,result);
+      if(s.planId!==planId)return evenIfMoved?{...result,moved:true,start}:{ignored:true};
+      return result;
+    }).catch(error=>{if(storageKey!==scope||(!evenIfMoved&&s.planId!==planId))return {ignored:true};throw error});
     mutationQueue=task.catch(()=>{});return task;
   }
   async function toggle(item,checked){
@@ -129,16 +133,21 @@
   }
   // Send a waiting delete right away, for example when the person leaves the grocery screen.
   function flushPendingDelete(){if(toast?.commit){const closing=toast;clearToast();closing.commit()}}
-  async function commitDelete(item,scope,planId){
+  async function commitDelete(item,scope,planId,start){
     try{
-      if(!DEV&&planId&&item.id){const result=await mutate('DELETE',{itemId:item.id});if(result.ignored||storageKey!==scope)return}
+      if(!DEV&&planId&&item.id){
+        const result=await mutate('DELETE',{itemId:item.id},{evenIfMoved:true,plan:planId,week:start});if(result.ignored||storageKey!==scope)return;
+        // The week cache keeps its own list; drop the row there too so it does not come back.
+        const cached=typeof weekCache!=='undefined'&&weekCache.get(start);if(cached?.groceryItems)cached.groceryItems=cached.groceryItems.filter(row=>row.id!==item.id);
+        if(result.moved)return;
+      }
       if(storageKey!==scope)return;
       s.groceryItems=(s.groceryItems||[]).filter(row=>row.id!==item.id);delete s.checked[item.key];s.syncError=null;save();
     }catch(error){if(storageKey!==scope)return;groceryUiError=friendlyClientError(error.message)}
     finally{hiddenKeys.delete(item.key);if(storageKey===scope&&app.querySelector('.grocery-toolbar'))render()}
   }
   function remove(item){
-    const scope=storageKey,planId=s.planId;
+    const scope=storageKey,planId=s.planId,start=s.viewWeekStart||planningWeekStart();
     groceryUiError='';
     if((DEV||!s.planId)&&!item.id){const key=item.key;localizeDerivedItems();item=currentItems().find(row=>row.source_key===key||row.key===key)||item}
     editingId=null;
@@ -148,7 +157,7 @@
       render();return;
     }
     hiddenKeys.add(item.key);
-    showToast({message:`deleted ${item.name}`,undo:()=>hiddenKeys.delete(item.key),commit:()=>commitDelete(item,scope,planId)});
+    showToast({message:`deleted ${item.name}`,undo:()=>hiddenKeys.delete(item.key),commit:()=>commitDelete(item,scope,planId,start)});
     render();
   }
   function findItem(control){const container=control.closest('[data-key]'),key=container?decodeURIComponent(container.dataset.key):'';return currentItems().find(row=>row.key===key)}
@@ -179,4 +188,7 @@
   // Leaving the grocery screen sends any delete that is still waiting behind its Undo toast.
   if(typeof view==='function'){const baseView=view;view=function(v){if(v!=='groceries')flushPendingDelete();return baseView(v)}}
   window.addEventListener('pagehide',flushPendingDelete);
+  // iOS often skips pagehide when an app is swiped away; hidden fires first.
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushPendingDelete()});
+  globalThis.MealzGroceryFlush=flushPendingDelete;
 })();

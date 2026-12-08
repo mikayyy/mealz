@@ -23,7 +23,10 @@ A Mealz week always runs Monday through Sunday. New work should pass an explicit
 - `app.js`: primary screens and meal/grocery workflows.
 - `auth-client.js`: password auth/recovery, persistent Supabase sessions, authenticated fetch, and account-change invalidation.
 - `account-client.js`: resolves membership before boot, Create/Join onboarding, Account settings, and household-scoped browser cache keys. Startup waits for dashboard rendering before opening first-time Profile setup.
-- `weeks.js`: week dashboard and explicit week navigation/cache.
+- `weeks.js`: week dashboard and explicit week navigation/cache. An empty current week can be planned as well as next week.
+- `grocery-order.js`: the saved grocery list (tap to check, edit mode, Undo-delayed deletes, staples). A waiting delete is flushed when the screen changes or the page is hidden, and is sent with `keepalive` for its own week even if another week is open.
+- `navigation-polish.js`: breadcrumbs. Screens that re-render themselves call `MealzChrome` so the header never changes style.
+- `history-nav.js`: one browser-history entry per screen (`history.state` = screen, week, recipe id) so the phone's Back/Forward moves between Mealz screens. The URL never changes, so auth recovery links keep the address bar and a reload opens the dashboard.
 - `shared-logic.js`: pure deterministic logic that can run in both browser and Node tests.
 - `client-foundation.js`: small cross-screen behaviors only: weekly draft capture, dietary conflict warnings, Profile labels, and scroll reset.
 
@@ -47,11 +50,15 @@ New API endpoints should use these helpers rather than duplicating request code.
 
 Local v0.23.0 work replaces independent REST writes with `mealz_save_week`, a user-scoped `SECURITY INVOKER` transaction. `api/_lib/plan-save.ts` validates the draft and reconciles authoritative groceries with `shopping-logic.js`. The RPC locks the household/week, checks the caller and reconciliation snapshot revisions, updates the stable plan and child graph, and records a household/user request receipt atomically. Failed writes, including prepared-ideas cleanup, roll back together. A receipt replay returns the current complete graph for that plan without repeating writes.
 
-Grocery and meal-feedback RPCs use the same lock/revision boundary. Child-write triggers advance revisions for direct REST changes too. A partial unique index enforces one active plan per household/week. Stale writers get HTTP 409. `mealz_week_result` returns the graph and revision from one SQL snapshot. Missing infrastructure fails closed; there is no legacy save fallback or service-key retry.
+Grocery and meal-feedback RPCs lock the week and advance its revision but, since v0.23.2, do not compare the caller's revision: they change one named row, so two household phones shopping together never block each other. Whole-week saves still compare revisions, so a save built from an older snapshot cannot undo their changes. Child-write triggers advance revisions for direct REST changes too. A partial unique index enforces one active plan per household/week. Stale writers get HTTP 409. `mealz_week_result` returns the graph and revision from one SQL snapshot. Missing infrastructure fails closed; there is no legacy save fallback or service-key retry.
 
 Browser pending drafts use the authenticated household/account cache key. Reload does not auto-upload cached plans. Explicit retry reuses the request key; conflict recovery loads the current week, retains the draft, and requires review before issuing a new key. Late save/mutation responses are ignored after account/week changes.
 
-The migration is local and unapplied live. Its unique rule is incompatible with the old save implementation. See [stage 2](release-v0.23.0-stage-2.md) for the deployment window and verification evidence.
+The migration is applied in production (2026-12-08). Its unique rule is incompatible with the old save implementation, so production must never run pre-v0.23.0 code. See [stage 2](release-v0.23.0-stage-2.md) for the deployment window and verification evidence.
+
+## Start-up
+
+After the first visit, `account-client.js` remembers the confirmed household (`mealz:<user>:last-home`) and the dashboard (`dashboardCache` in the household's cached state). A returning visit draws that dashboard at once. Household, Profile, latest week, prepared ideas and weeks are then requested together and applied in a fixed order; a person who opens another screen meanwhile is not pulled back. The first visit on a device still confirms the household before loading data. On the server, `requireUser` remembers a verified token for up to 60 seconds on a warm instance (never past its expiry); database calls still run with the user's own token under RLS.
 
 ## On-demand generation
 
@@ -83,7 +90,7 @@ read by authenticated or anonymous browser roles.
 - **Self-service household leaving/ownership transfer** remains future work.
 - **Grocery normalization** is intentionally conservative; unit conversion rules are
   additive and roadmap-tracked.
-- **Typecheck.** Run `pnpm typecheck` to verify TypeScript contracts. Seven
+- **Typecheck.** Run `pnpm typecheck` to verify TypeScript contracts. Eight
   browser-global files use `@ts-nocheck` (see `docs/typescript-migration-baseline.md`).
 
 ## Migration state
@@ -100,7 +107,8 @@ The canonical order is:
 7. `migrations/20260921194345_supabase_hardening_v0202.sql`
 8. `migrations/20260921212102_editable_groceries_v0210.sql`
 9. `migrations/20260924161500_sundry_intent_v0220.sql`
-10. `migrations/20261006015243_transactional_week_saves.sql` — pending locally; coordinated deployment required
+10. `migrations/20261006015243_transactional_week_saves.sql` — applied 2026-12-08
+11. `migrations/20261208150000_item_level_grocery_mutations.sql` — applied 2026-12-08 (functions only; safe before or after the app deploy)
 
 ### Migration verification
 
