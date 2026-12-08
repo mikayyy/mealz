@@ -371,5 +371,22 @@
     }
     return [...carried,...manual].map(({id,weekly_plan_id,created_at,updated_at,...item})=>preserveIds&&id?{...item,id}:item);
   }
-  return {SHOPPING_CATEGORY_ORDER,shoppingCategory,categoryRank,normalizeUnit,cleanGroceryName,productPhrase,shoppingName,isRecipeOnly,isSundry,grocerySourceKey,consolidateGroceries,reconcileGroceries};
+  // Unit-less counts read as plurals on the list ("3 lemons"); the recipe keeps
+  // its own wording. Mass nouns and names already plural stay as they are.
+  const UNCOUNTABLE=new Set(['garlic','ginger','cilantro','parsley','basil','mint','dill','thyme','rosemary','spinach','kale','arugula','lettuce','cabbage','broccoli','cauliflower','celery','asparagus','corn','rice','pasta','bread','feta','parmesan','mozzarella','cheese','butter','milk','cream','yogurt','tofu','fish','salmon','shrimp','beef','pork','chicken','turkey','bacon','oil','flour','sugar','honey','choy']);
+  function pluralName(name){
+    const text=String(name||''),match=text.match(/^(.*?)([A-Za-z]+)$/);
+    if(!match)return text;
+    const [,head,word]=match,lower=word.toLowerCase();
+    if(UNCOUNTABLE.has(lower)||/s$/.test(lower))return text;
+    if(/[^aeiou]y$/.test(lower))return head+word.slice(0,-1)+'ies';
+    if(/(ch|sh|x|z)$/.test(lower)||/^(tomato|potato|mango)$/.test(lower))return head+word+'es';
+    return head+word+'s';
+  }
+  function displayLabel(item){
+    const quantity=item?.quantity,unit=item?.unit||'',count=Number(quantity);
+    const name=!unit&&Number.isFinite(count)&&count>1?pluralName(item?.name):item?.name;
+    return `${quantity??''} ${unit} ${name||''}`.replace(/\s+/g,' ').trim();
+  }
+  return {SHOPPING_CATEGORY_ORDER,shoppingCategory,categoryRank,normalizeUnit,cleanGroceryName,productPhrase,shoppingName,isRecipeOnly,isSundry,grocerySourceKey,consolidateGroceries,reconcileGroceries,pluralName,displayLabel};
 });

@@ -22,11 +22,12 @@ A Mealz week always runs Monday through Sunday. New work should pass an explicit
 
 - `app.js`: primary screens and meal/grocery workflows.
 - `auth-client.js`: password auth/recovery, persistent Supabase sessions, authenticated fetch, and account-change invalidation.
-- `account-client.js`: resolves membership before boot, Create/Join onboarding, Account settings, and household-scoped browser cache keys. Startup waits for dashboard rendering before opening first-time Profile setup.
-- `weeks.js`: week dashboard and explicit week navigation/cache. An empty current week can be planned as well as next week.
+- `account-client.js`: the top bar's account menu (account, sign out with a confirm); resolves membership before boot, Create/Join onboarding, Account settings, and household-scoped browser cache keys. Startup waits for dashboard rendering before opening first-time Profile setup.
+- `weeks.js`: week dashboard and explicit week navigation/cache. An empty current week can be planned as well as next week. This week's card comes first Monday to Thursday, next week's Friday to Sunday (`nextWeekFirst`).
 - `grocery-order.js`: the saved grocery list (tap to check, edit mode, Undo-delayed deletes, staples). A waiting delete is flushed when the screen changes or the page is hidden, and is sent with `keepalive` for its own week even if another week is open.
-- `navigation-polish.js`: breadcrumbs. Screens that re-render themselves call `MealzChrome` so the header never changes style.
+- `navigation-polish.js`: breadcrumbs, plus the week bar on meals and groceries (back to weeks, the week's dates, a meals | groceries switch). Screens that re-render themselves call `MealzChrome` so the header never changes style.
 - `history-nav.js`: one browser-history entry per screen (`history.state` = screen, week, recipe id) so the phone's Back/Forward moves between Mealz screens. The URL never changes, so auth recovery links keep the address bar and a reload opens the dashboard.
+- `shopping-logic.js`: grocery consolidation rules and display labels (`displayLabel` pluralizes unit-less counts).
 - `shared-logic.js`: pure deterministic logic that can run in both browser and Node tests.
 - `client-foundation.js`: small cross-screen behaviors only: weekly draft capture, dietary conflict warnings, Profile labels, and scroll reset.
 

@@ -6,6 +6,22 @@ branch on `https://github.com/mikayyy/mealz`.
 
 ---
 
+## v0.23.4 — release candidate (unreleased)
+
+The grocery list gets the top of the screen.
+
+- A slim top bar: the wordmark and one menu button. Account and sign out live in the menu, and sign out asks first. The tagline shows only on wider screens.
+- Meals and groceries share one week bar: back to weeks, the week's dates, and a meals | groceries switch. It replaces the big "grocery list" heading, the breadcrumbs and the "meals" button.
+- The grocery count, edit and + add sit in one bar that stays pinned to the top while you scroll.
+- No "saved." bar on any screen; sync state appears only when something is wrong.
+- On an iPhone 13 the first grocery item moves from 469 pt to about 227 pt down the screen.
+- Unit-less counts read as plurals on the list ("3 lemons", "2 avocados"); recipes keep their wording.
+- Dashboard: this week comes first Monday to Thursday, next week first Friday to Sunday. Each card names its week once ("this week · Dec 7–13"), lists dinners by day, and makes groceries the main button. Profile is one row under the weeks.
+- "make again" is a star toggle; once pressed it reads "on the make-again list" instead of "made again".
+- Breadcrumb links on other screens are 44 pt tall.
+
+---
+
 ## v0.23.3 — 2026-12-08 · `32d29a1`
 
 Mealz behaves like a phone app.
