@@ -1,66 +1,56 @@
 # Mealz roadmap
 
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-08
 
 This roadmap records recent releases and later product directions. Release
 numbers are proposed sequencing, not deployment promises.
 
 ## Current baseline
 
-The production baseline is v0.22.0. It includes household accounts, week-first
-planning, AI-generated meals and recipes, editable consolidated grocery lists,
-grocery normalization, legacy grocery repair, and weekly sundry purchase intent.
+The production baseline is v0.23.1. It includes household accounts, week-first
+planning, AI-generated meals and recipes, transactional week saves with conflict
+detection, bounded generation, editable consolidated grocery lists, weekly
+sundry purchase intent, and shopping-habit grocery rules.
 
-## Recent release
+## Recent releases
+
+### v0.23.1 — grocery list cleanup (deployed 2026-12-08)
+
+The grocery list now follows how the household shops rather than the recipe
+engine's wording: water, salt and pepper stay on recipes, staples live in
+Sundries, variants and synonyms merge, and amounts roll up into store packages.
+See [grocery list rules](grocery-list-rules.md).
+
+### v0.23.0 — reliable week planning (deployed 2026-12-08)
+
+Households can build or rebuild a week without losing their saved plan or
+silently overwriting another member's changes. Saves are transactional with
+revision conflicts and safe retries; generation is bounded to a 50-second
+budget. See the [release plan](release-v0.23.0-plan.md) and
+[handoff](release-v0.23.0-handoff.md).
 
 ### v0.22.0 — grocery sundries (deployed 2026-09-25)
 
-Added a collapsible Sundries section above the ordinary grocery list for
-recipe-required staples such as rice, couscous, cooking oils, salt, pepper, and
-common spices.
-
-Key outcomes:
-
-- Show required staples without placing them in the default checkable list.
-- Let a household member mark a sundry as needed for that week.
-- Make an active sundry highlighted, labelled, and checkable.
-- Preserve purchase intent across reload and same-week plan rebuilds.
-- Keep intent isolated by week and household.
-- Preserve recipe-specific ingredient wording and existing grocery
-  consolidation.
-
-See [Grocery sundries section plan](sundries-section-plan.md) for the complete
-implementation, data model, tests, release sequence, and acceptance criteria.
+Added the collapsible Sundries section with weekly purchase intent. See the
+[sundries plan](sundries-section-plan.md).
 
 ## Proposed next release
 
-v0.23.0 is now a local unreleased candidate. See [release preparation](release-v0.23.0-stage-4.md) for verification, live baseline evidence, isolated preview setup and remaining acceptance gates.
+### v0.24.0 — a week of recipes that shop well together (proposed)
 
-Cloud branch provisioning is blocked by the Supabase plan requirement. Local acceptance now includes the real save API against PostgreSQL, populated upgrade, concurrency, rollback and household isolation. See [local acceptance](release-v0.23.0-local-acceptance.md); hosted Auth/AI and deployed timing remain release gates.
+Outcome: recipes in a week agree on ingredient forms before the grocery list
+has to reconcile them.
 
-### v0.23.0 — reliable week planning (in progress locally; unreleased)
-
-Outcome: households can build or rebuild a week without losing their saved
-plan or silently overwriting another member's changes.
-
-- Make plan replacement atomic, with conflict detection and safe save retries.
-- Correct runtime schema checks that assume every table has an `id` column.
-- Bound recipe generation and retries within the function's execution budget.
-- Preserve grocery edits, deletion markers, checked state, and sundry intent.
-- Add executable failure/concurrency tests and reconcile release documentation.
-
-This selects the operational-hardening opportunity based on the
-[2026-10-05 code review and SWOT](code-review-2026-10-05.md).
-See the [proposed release plan](release-v0.23.0-plan.md) for scope, implementation
-order, acceptance criteria, and deployment gates. No release date is committed.
-
-[Stage 1](release-v0.23.0-stage-1.md) adds failure-path regression coverage,
-shared schema checks, and an interim save-cleanup fix. [Stage 2](release-v0.23.0-stage-2.md)
-replaces the interim save path with a transaction, concurrent-edit protection,
-and draft retry/conflict recovery. [Stage 3](release-v0.23.0-stage-3.md) adds a shared
-generation deadline, classified retries and cancellation of stale browser work.
-Release preparation and preview/live verification remain outstanding. All changes
-are local and unreleased.
+- Today each recipe is generated in its own parallel request with no knowledge
+  of the week's other recipes, so one dinner asks for reduced-fat coconut milk
+  and another for full-fat.
+- Give every recipe request the same household "how we shop" guide: one plain
+  store name per ingredient, no "or" choices or commas, store package units,
+  and the household's standing picks (full-fat coconut milk, soy sauce over
+  tamari).
+- Keep the grocery rules as the safety net, and read the guide from the same
+  preference list so one edit changes both.
+- Measure: rerun the saved-week audit and count rows the rules had to merge.
 
 ## React + TypeScript rebuild investigation
 
@@ -82,9 +72,11 @@ No release date is promised.
 
 These items are intentionally unsequenced:
 
-- **Household-customizable sundries:** allow each household to add or remove
-  items from its usual-staples catalog after the fixed v0.22.0 catalog has been
-  evaluated.
+- **Household shopping preferences:** let a household edit its Sundries
+  catalog, standing picks and store packages, and learn from renamed grocery
+  rows.
+- **Grocery amounts by weight vs volume:** merge rows such as feta in ounces
+  and cups that still appear twice.
 - **Admin dashboard:** owner-only operational visibility into signups, account
   status, debugging, AI delivery, and support diagnostics.
 - **Operational hardening:** continue improving data integrity, deployment

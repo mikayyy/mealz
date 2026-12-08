@@ -1,7 +1,7 @@
 # Grocery list rules
 
-**Status:** proposed (not yet released)
-**Last reviewed:** 2026-12-06
+**Status:** released in v0.23.1 (2026-12-08)
+**Last reviewed:** 2026-12-08
 **Supersedes:** the salt/pepper and catalog sections of `docs/sundries-section-plan.md`
 
 ## Principle
@@ -89,9 +89,9 @@ rebuilt.
 
 ## Planned next step
 
-After draft PR #22 lands, give every recipe request in a week the same
-"how we shop" guide so recipes agree on ingredient forms from the start. The
-merge rules here stay as the safety net.
+Proposed for v0.24.0: give every recipe request in a week the same "how we
+shop" guide so recipes agree on ingredient forms from the start. The merge
+rules here stay as the safety net. See the [roadmap](roadmap.md).
 
 ## Grocery screen
 
