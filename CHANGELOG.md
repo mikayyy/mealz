@@ -6,7 +6,19 @@ branch on `https://github.com/mikayyy/mealz`.
 
 ---
 
-## v0.23.0 — release candidate (unreleased)
+## v0.23.1 — 2026-12-08 · `4561ec7`
+
+Grocery list follows how the household shops.
+
+- Keeps water, ice, and salt and pepper in any form on recipes only; already-saved rows are hidden without a rebuild.
+- Expands Sundries with baking staples, butter, soy sauce, rice vinegar, sesame oil, maple syrup, cooking spray, and more spices and herbs, matched however they are worded.
+- Merges recipe variants (fat, sodium, size, cooked/canned/frozen) and synonyms, reads past modifier-only commas, and picks one option from "X or Y" (never water).
+- Rolls amounts into store packages (cans by size, broth cartons, spinach bags, herb and green-onion bunches, cabbage and lettuce heads, ginger pieces), rounds whole items up, folds lemon/lime juice into fruit.
+- Adds tests built from real saved recipe wording. Rules: `docs/grocery-list-rules.md`.
+
+---
+
+## v0.23.0 — 2026-12-08 · `a80c936`
 
 - Shares read-only schema probes between runtime readiness and the live migration gate, including tables without an `id` column.
 - Saves complete weeks through a user-scoped database transaction with a household/week lock, revision conflicts, stable plan/grocery IDs, and idempotent retries. Failed recipe, grocery, or cache-cleanup writes roll back together.
@@ -18,7 +30,7 @@ branch on `https://github.com/mikayyy/mealz`.
 - Adds request correlation and stage/retry timing without logging household text, credentials or provider error messages.
 - Rejects duplicate normalized meal keys before saving, preventing ambiguous recipe feedback.
 
-These changes are local and unreleased. The migration has not been applied live and requires a coordinated write pause/code switch. Package and HTML versions identify the v0.23.0 candidate. Preview/live acceptance and measured generation timing remain release gates.
+The v0.23.0 migration was applied in production before this code deployed.
 
 ---
 
