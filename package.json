@@ -1,9 +1,9 @@
 {
   "name": "mealz",
-  "version": "0.23.3",
+  "version": "0.23.4",
   "release": {
     "state": "candidate",
-    "productionBaseline": "0.23.2"
+    "productionBaseline": "0.23.3"
   },
   "private": true,
   "description": "mealz AI meal planning prototype",

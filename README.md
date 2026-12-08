@@ -8,12 +8,14 @@ Current stack: Vercel, OpenAI Responses API, Supabase, and GitHub.
 
 ## Current release
 
-**v0.23.3** (release candidate; unreleased) — Mealz behaves like a phone app.
+**v0.23.4** (release candidate; unreleased) — The grocery list gets the top of the screen.
 
-- Back and Forward gestures move between Mealz screens instead of leaving the app.
-- No zoom when tapping text fields, a steady grocery header, deletes that survive closing the app, and "plan this week" for an empty current week.
+- A slim top bar with one account menu, a week bar with a meals | groceries switch, and a grocery count bar that stays pinned while you scroll. The first item moves from 469 pt to about 227 pt down an iPhone 13.
+- The dashboard puts this week first Monday to Thursday and next week first Friday to Sunday, with groceries as the main button.
 
-Also live: **v0.23.2** (deployed 2026-12-08) — two phones can shop one list (migration `20261208150000_item_level_grocery_mutations.sql` applied), and returning visits show the dashboard at once while start-up calls run side by side.
+Also live: **v0.23.3** (deployed 2026-12-08) — Back and Forward stay inside Mealz, no zoom on text fields, reliable Undo deletes, and "plan this week".
+
+Earlier: **v0.23.2** (2026-12-08) two phones can shop one list (migration `20261208150000_item_level_grocery_mutations.sql` applied), and returning visits show the dashboard at once while start-up calls run side by side.
 
 Earlier: **v0.23.1** (2026-12-08) grocery list follows how the household shops; **v0.23.0** (2026-12-08) transactional week saves and bounded generation.
 
@@ -27,7 +29,10 @@ Preview deployments use their own Supabase project, never production data: see [
 
 ## Changelog (recent)
 
-### v0.23.3 — phone navigation polish (release candidate)
+### v0.23.4 — grocery and dashboard layout (release candidate)
+- Slim top bar and account menu, week bar with a meals | groceries switch, pinned grocery count bar, plural counts, day-aware dashboard order.
+
+### v0.23.3 — phone navigation polish (deployed 2026-12-08)
 - Back/Forward inside the app, 16px inputs, steady grocery header, reliable Undo deletes, plan an empty current week.
 
 ### v0.23.2 — shared shopping and faster start (deployed 2026-12-08)

@@ -27,15 +27,23 @@ function parseLocalDate(iso){const [y,m,d]=String(iso).split('-').map(Number);re
 function weekLabel(start){const a=parseLocalDate(start),b=weekLogic.addDays(a,6);const sameMonth=a.getMonth()===b.getMonth();const monthA=a.toLocaleDateString(undefined,{month:'short'});const monthB=b.toLocaleDateString(undefined,{month:'short'});return sameMonth?`${monthA} ${a.getDate()}–${b.getDate()}`:`${monthA} ${a.getDate()} – ${monthB} ${b.getDate()}`}
 function weekKind(start){if(start===currentWeekStart())return 'this week';if(start===nextWeekStart())return 'next week';return 'past week'}
 function mealPreview(w){if(!w?.meals?.length)return 'no meals planned yet.';return w.meals.slice(0,3).map(m=>esc(m.title)).join(' · ')+(w.meals.length>3?` · +${w.meals.length-3} more`:'')}
-function weekCard(title,w,{actions=[],emptyText}={}){
-  const start=w?.weekStart;
-  const buttons=actions.map((a,i)=>`<button class=${i===0?'primary':'secondary'} data-week-action="${esc(a.action)}" ${start?`data-week="${esc(start)}"`:''}>${esc(a.label)}</button>`).join('');
-  return `<div class="card week-card ${w?'has-plan':'empty-week'}"><div class=week-card-top><div><div class=week-eyebrow>${esc(title)}</div><h2>${start?esc(weekLabel(start)):''}</h2></div>${w?`<span class=week-count>${w.mealCount||0} meal${Number(w.mealCount||0)===1?'':'s'}</span>`:''}</div><p class=week-preview>${w?mealPreview(w):esc(emptyText||'nothing planned yet.')}</p><div class=week-actions>${buttons}</div></div>`
+// A week card names its week once ("this week · Dec 7–13") and lists its
+// dinners by day. Past weeks keep the shorter one-line preview.
+function weekMealList(w){return `<ul class=week-meals>${w.meals.slice(0,7).map(m=>`<li><span class=week-meal-day>${esc(String(m.day||'').slice(0,3))}</span><span>${esc(m.title)}</span></li>`).join('')}</ul>`}
+function weekCard(title,w,{actions=[],emptyText,start=w?.weekStart,compact=false}={}){
+  const buttons=actions.map((a,i)=>`<button class=${i===0?'primary':'secondary'} data-week-action="${esc(a.action)}" ${w?.weekStart?`data-week="${esc(w.weekStart)}"`:''}>${esc(a.label)}</button>`).join('');
+  const heading=[title,start?weekLabel(start):''].filter(Boolean).join(' · ');
+  const count=w?`<span class=week-count>${w.mealCount||0} dinner${Number(w.mealCount||0)===1?'':'s'}</span>`:'';
+  const body=!w?`<p class=week-preview>${esc(emptyText||'nothing planned yet.')}</p>`:compact||!w.meals?.length?`<p class=week-preview>${mealPreview(w)}</p>`:weekMealList(w);
+  return `<div class="card week-card ${w?'has-plan':'empty-week'}"><div class=week-card-top><h2>${esc(heading)}</h2>${count}</div>${body}<div class=week-actions>${buttons}</div></div>`
 }
 function profileCard(){
-  const diet=(s.dietTags||[]).length?s.dietTags.join(' · '):'no dietary style selected';
-  return `<div class="card household-summary"><div><h2>profile</h2><p>${s.adults} adult${s.adults===1?'':'s'} · ${s.children} child${s.children===1?'':'ren'} · ${esc(diet)}</p></div><button class=secondary data-week-action="edit-profile">edit</button></div>`;
+  const diet=(s.dietTags||[]).length?` · ${s.dietTags.join(' · ')}`:'';
+  return `<button type=button class=profile-row data-week-action="edit-profile"><span><b>profile</b><span class=profile-row-detail> · ${s.adults} adult${s.adults===1?'':'s'} · ${s.children} child${s.children===1?'':'ren'}${esc(diet)}</span></span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>`;
 }
+// Monday to Thursday the week you are cooking comes first; Friday to Sunday,
+// planning next week matters more.
+function nextWeekFirst(now=new Date()){return [5,6,0].includes(now.getDay())}
 function weeksOverviewUrl(){return `/api/weeks?current_start=${encodeURIComponent(currentWeekStart())}&next_start=${encodeURIComponent(nextWeekStart())}`}
 async function loadWeeksOverview(force=false,prefetched=null){if(DEV){weeksOverview={current:null,next:null,past:[]};return weeksOverview}if(weeksOverview&&!force)return weeksOverview;if(weeksOverviewPromise&&!force)return weeksOverviewPromise;const pending=(prefetched||apiJson(weeksOverviewUrl())).then(result=>{weeksOverview=result;s.dashboardCache={weeks:result};clearSyncError();save();return result}).catch(e=>{s.syncError=e.message;save();weeksOverview={current:null,next:null,past:[]};return weeksOverview}).finally(()=>{if(weeksOverviewPromise===pending)weeksOverviewPromise=null});weeksOverviewPromise=pending;return pending}
 function applyWeekData(start,d){if(!d?.plan)return false;selectedWeekStart=start;s.viewWeekStart=start;rememberWeekRevision(start,d);s.meals=sortMealsByDay(d.meals||[]);s.groceryItems=d.groceryItems||[];s.planId=d.plan.id;s.days=d.plan.cooking_days||[];s.useUp=d.plan.use_up||'';s.notes=d.plan.notes||'';s.checked={};for(const i of s.groceryItems)s.checked[i.id||groceryKey(i)]=!!i.checked;clearSyncError();save();return true}
@@ -128,9 +136,11 @@ function wireWeekActions(){
 async function dashboard(){weekScreenMode='dashboard';selectedWeekStart=null;wireWeekActions();if(weeksOverview){renderDashboard(weeksOverview);return}app.innerHTML='<h1>your weeks</h1><p class=subtle>mealz weeks run Monday through Sunday.</p><div class="dashboard-loading" role="status" aria-live="polite"><span class="sr-only">loading your meal plans…</span><div class="skeleton-line skeleton-title"></div><div class="skeleton-card"></div><div class="skeleton-line"></div><div class="skeleton-card"></div></div>';const o=await loadWeeksOverview();renderDashboard(o)}
 function renderDashboard(o){
   const next=o?.next,current=o?.current,past=o?.past||[];
-  const nextActions=next?[{label:'meals',action:'view-meals'},{label:'groceries',action:'view-groceries'},{label:'replan',action:'replan-next'}]:[{label:'plan next week',action:'plan-next'}];
-  const savedActions=[{label:'meals',action:'view-meals'},{label:'groceries',action:'view-groceries'}];
-  app.innerHTML=`<h1>your weeks</h1><p class=subtle>choose a week, then work with its meals and groceries.</p>${cloudNote()}${profileCard()}<section class=week-section><h3>next week</h3>${weekCard('next week',next,{actions:nextActions,emptyText:'ready when you are. build the week before Monday arrives.'})}</section><section class=week-section><h3>this week</h3>${weekCard('this week',current,{actions:current?savedActions:[{label:'plan this week',action:'plan-current'}],emptyText:'no saved meal plan for this Monday–Sunday week yet.'})}</section><section class=week-section><div class=week-section-heading><h3>past weeks</h3><span class=small>${past.length?`${past.length} recent`:'no history yet'}</span></div>${past.length?past.map(w=>weekCard('past week',w,{actions:savedActions})).join(''):'<div class="card empty-history"><p>past weeks will collect here as you use mealz.</p></div>'}</section>`;
+  const shopping=[{label:'groceries',action:'view-groceries'},{label:'meals',action:'view-meals'}];
+  const nextCard=weekCard('next week',next,{start:nextWeekStart(),actions:next?[...shopping,{label:'replan',action:'replan-next'}]:[{label:'plan next week',action:'plan-next'}],emptyText:'not planned yet. fresh ideas arrive on Friday, or start now.'});
+  const currentCard=weekCard('this week',current,{start:currentWeekStart(),actions:current?shopping:[{label:'plan this week',action:'plan-current'}],emptyText:'no saved meal plan for this Monday–Sunday week yet.'});
+  const pastSection=`<section class=week-section><div class=week-section-heading><h3>past weeks</h3><span class=small>${past.length?`${past.length} recent`:'no history yet'}</span></div>${past.length?past.map(w=>weekCard('',w,{actions:[{label:'meals',action:'view-meals'},{label:'groceries',action:'view-groceries'}],compact:true})).join(''):'<div class="card empty-history"><p>past weeks will collect here as you use mealz.</p></div>'}</section>`;
+  app.innerHTML=`<h1>your weeks</h1>${cloudNote()}<div class=week-cards>${nextWeekFirst()?nextCard+currentCard:currentCard+nextCard}</div>${profileCard()}${pastSection}`;
   scheduleDashboardPrefetch(o);
 }
 

@@ -254,3 +254,17 @@ test('edited generated item becomes manual if its recipe ingredient disappears',
     source:'manual',source_key:null,user_modified:true,deleted:false
   }]);
 });
+
+test('unit-less counts read as plurals on the list; mass nouns and units stay as written',()=>{
+  const {displayLabel}=shopping;
+  assert.equal(displayLabel({quantity:3,unit:null,name:'lemon'}),'3 lemons');
+  assert.equal(displayLabel({quantity:2,unit:null,name:'red onion'}),'2 red onions');
+  assert.equal(displayLabel({quantity:2,unit:null,name:'sweet potato'}),'2 sweet potatoes');
+  assert.equal(displayLabel({quantity:3,unit:null,name:'peach'}),'3 peaches');
+  assert.equal(displayLabel({quantity:2,unit:null,name:'cherry'}),'2 cherries');
+  assert.equal(displayLabel({quantity:4,unit:null,name:'sub rolls'}),'4 sub rolls');
+  assert.equal(displayLabel({quantity:2,unit:null,name:'garlic'}),'2 garlic');
+  assert.equal(displayLabel({quantity:1,unit:null,name:'lemon'}),'1 lemon');
+  assert.equal(displayLabel({quantity:2,unit:'cans',name:'black bean'}),'2 cans black bean');
+  assert.equal(displayLabel({quantity:null,unit:null,name:'cumin'}),'cumin');
+});

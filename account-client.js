@@ -7,13 +7,26 @@
   async function householdRequest(body){
     return apiJson('/api/household',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);
   }
+  // One menu button keeps the top bar slim. Sign out asks first because it is
+  // one tap away from every screen.
   function accountControls(){
     let nav=document.querySelector('#accountControls');
     if(!nav){nav=document.createElement('div');nav.id='accountControls';nav.className='account-controls';document.querySelector('.topbar').appendChild(nav)}
-    nav.innerHTML='<button class="secondary" id="accountSettings">account</button><button class="secondary" id="signOut">sign out</button>';
-    nav.querySelector('#accountSettings').onclick=()=>home?.linked?settings():chooseHousehold();
+    nav.innerHTML='<button class="account-menu-button" id="accountMenuButton" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="accountMenu" aria-label="menu: account and sign out"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="account-menu" id="accountMenu" hidden><p class="account-menu-who" id="accountMenuWho"></p><button type="button" id="accountSettings">account</button><button type="button" id="signOut">sign out…</button></div>';
+    const toggle=nav.querySelector('#accountMenuButton'),menu=nav.querySelector('#accountMenu');
+    const setOpen=open=>{menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));if(open){const who=[MealzAuth.user?.email,home?.household?.name].filter(Boolean).join(' · ');nav.querySelector('#accountMenuWho').textContent=who?`signed in as ${who}`:''}};
+    toggle.onclick=event=>{event.stopPropagation();setOpen(menu.hidden)};
+    nav.closeMenu=()=>setOpen(false);
+    if(!document.documentElement.dataset.accountMenuWired){
+      document.documentElement.dataset.accountMenuWired='true';
+      document.addEventListener('click',event=>{const open=document.querySelector('#accountControls');if(open&&!open.contains(event.target))open.closeMenu?.()});
+      document.addEventListener('keydown',event=>{const open=document.querySelector('#accountControls');if(event.key==='Escape'&&open&&!open.querySelector('#accountMenu').hidden){open.closeMenu();open.querySelector('#accountMenuButton').focus()}});
+    }
+    nav.querySelector('#accountSettings').onclick=()=>{setOpen(false);home?.linked?settings():chooseHousehold()};
     nav.querySelector('#signOut').onclick=async()=>{
-      const button=nav.querySelector('#signOut');button.disabled=true;
+      const button=nav.querySelector('#signOut');
+      if(!confirm('Sign out of mealz on this device?'))return;
+      button.disabled=true;
       try{await MealzAuth.signOut()}catch(error){button.disabled=false;status(error.message);alert('Could not sign out. Please check your connection and try again.')}
     };
   }

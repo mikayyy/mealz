@@ -51,8 +51,8 @@ test('phone Back moves between Mealz screens and never leaves the app',async()=>
     await p.locator('[data-week-action="view-meals"]').first().click();await p.getByText('Taco night').waitFor();
     await p.locator('.view-recipe').first().click();await p.locator('h1',{hasText:'Taco night'}).waitFor();
     await p.goBack();await p.locator('.meal-card').first().waitFor();
-    assert.equal(await p.locator('.breadcrumb-current').textContent(),'meals');
-    await p.locator('.week-view-switch').click();await p.locator('.grocery-row').first().waitFor();
+    assert.equal(await p.locator('.week-switch [aria-pressed="true"]').textContent(),'meals');
+    await p.locator('.week-switch [data-week-view="groceries"]').click();await p.locator('.grocery-row').first().waitFor();
     await p.goBack();await p.locator('.meal-card').first().waitFor();
     await p.goBack();await p.locator('[data-week-action="edit-profile"]').waitFor();
     assert.equal(new URL(p.url()).hostname,'mealz.test','still inside Mealz');
@@ -60,7 +60,7 @@ test('phone Back moves between Mealz screens and never leaves the app',async()=>
     // Back into a past week loads that week, not whichever week was last on screen.
     await p.goBack();await p.locator('[data-week-action="edit-profile"]').waitFor();
     await p.locator('.week-card',{hasText:'Soup night'}).locator('[data-week-action="view-groceries"]').click();await p.getByText('1 bag carrots').waitFor();
-    await p.locator('.breadcrumb-link',{hasText:'weeks'}).click();await p.locator('[data-week-action="edit-profile"]').waitFor();
+    await p.locator('.week-bar-back').click();await p.locator('[data-week-action="edit-profile"]').waitFor();
     await p.locator('[data-week-action="view-meals"]').first().click();await p.getByText('Taco night').waitFor();
     await p.goBack();await p.locator('[data-week-action="edit-profile"]').waitFor();
     await p.goBack();await p.getByText('1 bag carrots').waitFor();
@@ -70,14 +70,14 @@ test('phone Back moves between Mealz screens and never leaves the app',async()=>
   }finally{await f.close()}
 });
 
-test('the grocery header stays the same after a tap and text fields are 16px',async()=>{
+test('the grocery week bar stays the same after a tap and text fields are 16px',async()=>{
   const f=await fixture(),p=f.page;
   try{
     await p.locator('[data-week-action="view-groceries"]').first().click();await p.locator('.grocery-row').first().waitFor();
-    assert.equal(await p.locator('.breadcrumb-shell').count(),1);
+    assert.equal(await p.locator('.week-bar').count(),1);
     await p.locator('.grocery-row',{hasText:'spinach'}).click();
     await p.locator('.grocery-row.checked',{hasText:'spinach'}).waitFor();
-    assert.equal(await p.locator('.breadcrumb-shell').count(),1,'breadcrumbs survive the re-render');
+    assert.equal(await p.locator('.week-bar').count(),1,'the week bar survives the re-render');
     assert.equal(await p.locator('.week-context').count(),0,'no older boxed header');
     await p.locator('[data-grocery-action="show-add"]').click();
     const sizes=await p.locator('.grocery-form input, .grocery-form select').evaluateAll(els=>els.map(e=>getComputedStyle(e).fontSize));
@@ -92,7 +92,7 @@ test('a delete waiting behind Undo is still sent after moving to another week, a
     await p.locator('[data-grocery-action="edit-mode"]').click();
     await p.locator('.grocery-row',{hasText:'cilantro'}).click();
     await p.locator('[data-grocery-action="delete"]').click();await p.locator('.grocery-toast').waitFor();
-    await p.locator('.breadcrumb-link',{hasText:'weeks'}).click();await p.locator('[data-week-action="edit-profile"]').waitFor();
+    await p.locator('.week-bar-back').click();await p.locator('[data-week-action="edit-profile"]').waitFor();
     await p.locator('.week-card',{hasText:'Soup night'}).locator('[data-week-action="view-groceries"]').click();await p.getByText('1 bag carrots').waitFor();
     await p.waitForTimeout(300);
     const deletes=f.requests.filter(r=>r.method==='DELETE');
