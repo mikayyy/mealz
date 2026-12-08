@@ -1,8 +1,8 @@
 {
   "name": "mealz",
-  "version": "0.23.1",
+  "version": "0.23.2",
   "release": {
-    "state": "released",
+    "state": "candidate",
     "productionBaseline": "0.23.1"
   },
   "private": true,

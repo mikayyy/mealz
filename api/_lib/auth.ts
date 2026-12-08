@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {abortable,requestTimeout} from './deadline.js';
 const PUBLIC_KEY=()=>process.env.SUPABASE_PUBLISHABLE_KEY||process.env.SUPABASE_ANON_KEY||'';
 
@@ -20,6 +21,9 @@ export async function requireUser(req: any,{signal}: {signal?: AbortSignal}={}){
   }
   const token=bearerToken(req);
   if(!token)throw new AuthError();
+  const key=createHash('sha256').update(token).digest('hex');
+  const known=verifiedTokens.get(key);
+  if(known&&known.until>Date.now())return {...known.user,token};
   const timeout=requestTimeout(8000,signal);
   try{
     timeout.signal.throwIfAborted();
@@ -30,6 +34,7 @@ export async function requireUser(req: any,{signal}: {signal?: AbortSignal}={}){
     if(!response.ok)throw new AuthError('Your session has expired. Please sign in again.',401);
     const user=await abortable(response.json(),timeout.signal);
     if(!user?.id)throw new AuthError();
+    rememberVerified(key,token,{id:user.id,email:user.email||null,mode:'authenticated'});
     return {id:user.id,email:user.email||null,token,mode:'authenticated'};
   }catch(error){
     if(signal?.aborted)throw signal.reason;
@@ -38,6 +43,23 @@ export async function requireUser(req: any,{signal}: {signal?: AbortSignal}={}){
     throw new AuthError('Could not verify your session. Please try again.',503);
   }finally{timeout.dispose()}
 }
+
+// A warm function instance remembers a verified token briefly, so a page that
+// opens with several API calls checks the session with Supabase once instead of
+// once per call. Every database query still runs with the user's own token, so
+// row-level security keeps enforcing expiry and access on its own.
+const VERIFIED_TTL_MS=60_000;
+const verifiedTokens=new Map<string,{until:number;user:{id:string;email:string|null;mode:string}}>();
+function tokenExpiry(token: string){
+  try{const exp=JSON.parse(Buffer.from(token.split('.')[1]||'','base64url').toString('utf8'))?.exp;return Number.isFinite(exp)?exp*1000:0}catch{return 0}
+}
+function rememberVerified(key: string,token: string,user: {id:string;email:string|null;mode:string}){
+  const until=Math.min(Date.now()+VERIFIED_TTL_MS,tokenExpiry(token)||0);
+  if(until<=Date.now())return;
+  if(verifiedTokens.size>=500)verifiedTokens.delete(verifiedTokens.keys().next().value!);
+  verifiedTokens.set(key,{until,user});
+}
+export function forgetVerifiedTokens(){verifiedTokens.clear()}
 
 export function respondAuthError(res: any, error: any){
   if(!(error instanceof AuthError))return false;

@@ -54,24 +54,60 @@
       catch(error){status(error.message)}finally{event.target.disabled=false}
     });
   }
-  async function start(){
-    app.innerHTML='<h1>opening your household…</h1><p role="status">loading your preferences and meals.</p>';
-    home=await householdRequest();
-    if(!home.linked){chooseHousehold();return}
+  // The last confirmed household is remembered per user so a returning visit can
+  // draw its cached dashboard at once while the server confirms everything.
+  const homeKey=()=>`mealz:${MealzAuth.user.id}:last-home`;
+  function cachedHome(){
+    try{const value=JSON.parse(localStorage.getItem(homeKey())||'null');return value?.linked&&value.household?.id?value:null}catch{return null}
+  }
+  function rememberHome(value){try{if(value?.linked)localStorage.setItem(homeKey(),JSON.stringify(value));else localStorage.removeItem(homeKey())}catch{}}
+  function openScope(value){
     // Fresh state is hydrated from this household only. Never import prototype
     // localStorage data into a new account or upload it during onboarding.
-    storageKey=`mealz:${MealzAuth.user.id}:${home.household.id}`;
+    storageKey=`mealz:${MealzAuth.user.id}:${value.household.id}`;
     localStorage.removeItem('mealz');
     s=structuredClone(DEFAULT_STATE);weeklyDraft={days:[],useUp:'',notes:''};readyIdeas=null;
-    // Restore only pending drafts for this already-verified user/household.
+    let cached=null;
+    try{cached=JSON.parse(localStorage.getItem(storageKey)||'null')}catch{}
+    // Restore only pending drafts and display caches for this user/household.
     // Saved cloud data still hydrates normally; cached data never uploads itself.
-    try{
-      const cached=JSON.parse(localStorage.getItem(storageKey)||'null');
-      if(cached?.pendingPlanSave?.scope===storageKey)s.pendingPlanSave=cached.pendingPlanSave;
-      if(cached?.conflictedDraft?.scope===storageKey)s.conflictedDraft=cached.conflictedDraft;
-    }catch{}
+    if(cached?.pendingPlanSave?.scope===storageKey)s.pendingPlanSave=cached.pendingPlanSave;
+    if(cached?.conflictedDraft?.scope===storageKey)s.conflictedDraft=cached.conflictedDraft;
+    if(cached?.dashboardCache?.weeks)s.dashboardCache=cached.dashboardCache;
     weeksOverview=null;weekCache.clear();cancelTransientNavigation();
-    await boot();
+    return cached;
+  }
+  function showCachedDashboard(cached){
+    if(!cached?.dashboardCache?.weeks)return false;
+    const p=cached.dashboardCache.profile||{};
+    if(Number.isFinite(p.adults))s.adults=p.adults;
+    if(Number.isFinite(p.children))s.children=p.children;
+    if(Array.isArray(p.dietTags))s.dietTags=p.dietTags;
+    if(Array.isArray(p.eq))s.eq=p.eq;
+    s.size=householdTotal();
+    weeksOverview=cached.dashboardCache.weeks;
+    dashboard();
+    return true;
+  }
+  async function start(){
+    const remembered=cachedHome();
+    let shown=false;
+    if(remembered)shown=showCachedDashboard(openScope(remembered));
+    if(!shown)app.innerHTML='<h1>opening your household…</h1><p role="status">loading your preferences and meals.</p>';
+    // With a remembered household, the data calls run alongside the household
+    // check. Each API call still verifies membership on the server.
+    const early=remembered?boot({keepNavigation:true}).then(()=>null,error=>error):null;
+    home=await householdRequest();
+    if(!home.linked){rememberHome(null);await early;storageKey=null;s=structuredClone(DEFAULT_STATE);weeksOverview=null;weekCache.clear();chooseHousehold();return}
+    if(remembered&&remembered.household.id===home.household.id){
+      rememberHome(home);
+      const error=await early;if(error)throw error;
+    }else{
+      if(remembered){rememberHome(home);location.reload();return}
+      openScope(home);
+      await boot();
+      rememberHome(home);
+    }
     if(home.needsProfile)profile();
   }
   MealzAuth.ready.then(async()=>{

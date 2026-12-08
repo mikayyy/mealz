@@ -8,7 +8,12 @@ Current stack: Vercel, OpenAI Responses API, Supabase, and GitHub.
 
 ## Current release
 
-**v0.23.1** (released) — Grocery list follows how the household shops. Deployed 2026-12-08.
+**v0.23.2** (release candidate; unreleased) — Two phones can shop one list, and Mealz opens faster.
+
+- Grocery checks, edits and "make again" no longer need the week's exact revision, so household members don't block each other. Whole-week saves keep conflict protection. Needs migration `20261208150000_item_level_grocery_mutations.sql` (apply before or after deploying; either order is safe).
+- A returning visit shows the last dashboard at once while start-up calls run side by side.
+
+Also live: **v0.23.1** (deployed 2026-12-08) — Grocery list follows how the household shops.
 
 - Keeps water, ice, salt and pepper on recipes only, and moves pantry staples (baking basics, butter, soy sauce, vinegar, oils, spices) into Sundries.
 - Merges arbitrary recipe variants and synonyms into one product, picks one option from "X or Y" lines, and reads past commas ("Boneless, skinless chicken thighs").

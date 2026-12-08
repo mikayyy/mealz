@@ -221,6 +221,7 @@ async function checkIdempotency(db) {
     '20260921212102_editable_groceries_v0210.sql',
     '20260924161500_sundry_intent_v0220.sql',
     '20261006015243_transactional_week_saves.sql',
+    '20261208150000_item_level_grocery_mutations.sql',
   ];
   for (const filename of idempotentMigrations) {
     try {

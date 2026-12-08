@@ -143,7 +143,7 @@ test('account browser flows',async t=>{
       await p.getByText('Cloud sync delayed.',{exact:true}).waitFor();
       await p.evaluate(()=>view('groceries'));
       await p.getByText('2 cans tomatoes',{exact:true}).waitFor();
-      const stored=await p.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key=>key.startsWith('mealz:existing@test.com:')))||'{}'));
+      const stored=await p.evaluate(()=>JSON.parse(localStorage.getItem(storageKey)||'{}'));
       assert.equal(stored.syncError,undefined);
       assert.equal(stored.meals[0].title,'Tomato pasta');
       assert.equal(stored.groceryItems[0].name,'tomatoes');

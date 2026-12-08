@@ -14,7 +14,7 @@ const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 test('sundry migration backfills only missing active generated source keys and preserves edits',async()=>{
   const db=await makeDb();
   try{
-    for(const name of MIGRATIONS.slice(0,-1))await db.exec(sql(name));
+    for(const name of MIGRATIONS.slice(0,MIGRATIONS.indexOf('20261006015243_transactional_week_saves.sql')))await db.exec(sql(name));
     await db.query('insert into auth.users(id) values ($1)',[id(1)]);
     await db.query('insert into households(id,name,created_by) values ($1,$2,$3)',[id(2),'Home',id(1)]);
     for(const [number,status] of [[3,'active'],[4,'active'],[5,'ideas']]){

@@ -18,7 +18,7 @@ test('transactional week save and grocery revision invariants',async t=>{
   try{
     for(const name of MIGRATIONS)await db.exec(adaptForPGlite(readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8')));
     // Upgrade scripts must be repeatable without resetting revisions or data.
-    await db.exec(adaptForPGlite(readFileSync(new URL('../migrations/'+migration,import.meta.url),'utf8')));
+    for(const name of MIGRATIONS.slice(MIGRATIONS.indexOf(migration)))await db.exec(adaptForPGlite(readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8')));
     await db.query('insert into auth.users(id) values($1),($2)',[user,other]);
     await db.query('insert into households(id,name,created_by) values($1,$2,$3),($4,$5,$6)',[home,'A',user,otherHome,'B',other]);
     await db.query("insert into household_members(household_id,user_id,role) values($1,$2,'owner'),($3,$4,'owner')",[home,user,otherHome,other]);
@@ -69,12 +69,15 @@ test('transactional week save and grocery revision invariants',async t=>{
       assert.equal(rebuilt.planId,first.planId);assert.equal(rebuilt.groceryItems[0].id,first.groceryItems[0].id);
       assert.equal(rebuilt.groceryItems[0].needed_this_week,true);first=rebuilt;
     });
-    await t.test('meal feedback changes the revision and rejects stale feedback',async()=>{
+    await t.test('meal feedback changes the revision and is item-level, not revision-gated',async()=>{
       const before=first.revision;
       const update=revision=>asUser(user,async()=> (await db.query('select mealz_set_feedback($1,$2,$3,$4) as result',[first.planId,'dinner',revision,true])).rows[0].result);
       const result=await update(before);
       assert.ok(result.revision>before);assert.deepEqual(result.tags,['Make again']);
-      await assert.rejects(()=>update(before),codeError('PT409'));
+      // A second phone with an older revision still records its preference.
+      const stale=await update(before);
+      assert.ok(stale.revision>result.revision);assert.deepEqual(stale.tags,['Make again']);
+      await assert.rejects(()=>save(23,before,payload(before)),codeError('PT409'),'whole-week saves stay revision-gated');
       first=await asUser(user,async()=> (await db.query('select mealz_week_result($1,false) as result',[first.planId])).rows[0].result);
     });
     await t.test('failure after replacing recipes rolls back the complete graph and receipt',async()=>{
@@ -119,6 +122,18 @@ test('transactional week save and grocery revision invariants',async t=>{
       assert.equal((await db.query('select deleted from grocery_items where id=$1',[rice.id])).rows[0].deleted,true);
       assert.equal(first.groceryItems.find(x=>x.id===manual.id).name,'sparkling water');
       assert.deepEqual(first.meals[0].ingredients,meals[0].ingredients);
+    });
+    await t.test('two phones checking items with the same old revision both succeed',async()=>{
+      const stale=first.revision;
+      await asUser(user,()=>db.query('select mealz_mutate_grocery($1,null,$2,$3,$4::jsonb)',[first.planId,stale,'add',JSON.stringify({name:'limes',quantity:3,unit:null,category:'Produce'})]));
+      const prior=(await db.query('select * from grocery_items where weekly_plan_id=$1 and deleted=false order by created_at',[first.planId])).rows;
+      assert.ok(prior.length>=2,'needs two visible grocery rows');
+      const toggle=item=>asUser(user,async()=> (await db.query('select mealz_mutate_grocery($1,$2,$3,$4,$5::jsonb) as result',[first.planId,item.id,stale,'toggle',JSON.stringify({checked:true})])).rows[0].result);
+      const a=await toggle(prior[0]),b=await toggle(prior[1]);
+      assert.equal(a.item.checked,true);assert.equal(b.item.checked,true);
+      assert.ok(b.revision>a.revision&&a.revision>stale,'each check still bumps the week revision');
+      await assert.rejects(()=>save(24,stale,payload(stale)),codeError('PT409'),'a stale whole-week save cannot undo the checks');
+      first.revision=b.revision;
     });
     await t.test('two queued writers with one revision yield one success and one conflict',async()=>{
       // PGlite serializes connections. This verifies stale-writer semantics;
