@@ -15,6 +15,7 @@ Grocery list follows how the household shops.
 - Merges recipe variants (fat, sodium, size, cooked/canned/frozen) and synonyms, reads past modifier-only commas, and picks one option from "X or Y" (never water).
 - Rolls amounts into store packages (cans by size, broth cartons, spinach bags, herb and green-onion bunches, cabbage and lettuce heads, ginger pieces), rounds whole items up, folds lemon/lime juice into fruit.
 - Adds tests built from real saved recipe wording. Rules: `docs/grocery-list-rules.md`.
+- Grocery screen (`86acd9c`): tap a row to check it off, an "edit list" mode with delete inside each item's form and a 5-second Undo, and a collapsed "staples this week" section whose "+ add" moves a staple into its aisle with a staple tag (replaces the "available at home"/"buy" toggle).
 
 ---
 
