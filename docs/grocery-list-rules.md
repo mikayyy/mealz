@@ -18,7 +18,7 @@ dinner ingredients, so they live in Sundries instead of the main list.
 | Tier | What goes here | On the grocery list |
 | --- | --- | --- |
 | Recipe only | Water in any form (cold, boiling, pasta water), ice, and salt and pepper in any form ("salt and pepper to taste", "pinch of salt", "kosher salt and freshly ground black pepper") | Never. A household member can still add one by hand. |
-| Sundries | Rice, couscous, cooking oils (including sesame), cooking spray, butter, common spices and dried herbs, taco seasoning, curry powder, sugar, flour, baking soda, baking powder, vanilla, honey, maple syrup, cornstarch, soy sauce, rice vinegar | Collapsed section, tap "buy" when needed |
+| Sundries | Rice, couscous, cooking oils (including sesame), cooking spray, butter, common spices and dried herbs, taco seasoning, curry powder, sugar, flour, baking soda, baking powder, vanilla, honey, maple syrup, cornstarch, soy sauce, rice vinegar | Collapsed "staples this week" section at the bottom; "+ add" moves one into its aisle with a staple tag |
 | Ordinary | Everything else | Normal checkable rows |
 
 Water chestnuts, coconut water, bell and other fresh peppers, and seasoned
@@ -92,3 +92,18 @@ rebuilt.
 After draft PR #22 lands, give every recipe request in a week the same
 "how we shop" guide so recipes agree on ingredient forms from the start. The
 merge rules here stay as the safety net.
+
+## Grocery screen
+
+- Tap a row to check it off. Rows carry no edit or delete links.
+- "edit list" switches the screen into edit mode: tapping a row opens its
+  form, and delete lives inside the form.
+- Deleting hides the row and shows an Undo toast for 5 seconds. The delete is
+  only sent when the toast closes, when another delete replaces it, or when
+  the person leaves the grocery screen, so Undo needs no server restore.
+- Staples used this week sit in a collapsed "staples this week" section at
+  the bottom. "+ add" sets `needed_this_week` and the staple joins its normal
+  aisle with a small "staple" tag. Deleting an added staple sends it back to
+  the section (with Undo) instead of deleting the row.
+- A staple typed in by hand (for example butter) goes straight onto the list.
+
