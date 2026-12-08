@@ -40,6 +40,9 @@ export const MIGRATIONS = [
   // v0.22.0 — explicit weekly sundry intent and legacy salt/pepper backfill
   '20260924161500_sundry_intent_v0220.sql',
   '20261006015243_transactional_week_saves.sql',
+
+  // v0.23.2 — item-level grocery and feedback changes skip the week revision check
+  '20261208150000_item_level_grocery_mutations.sql',
 ];
 
 /**

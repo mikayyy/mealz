@@ -6,6 +6,16 @@ branch on `https://github.com/mikayyy/mealz`.
 
 ---
 
+## v0.23.2 — release candidate (unreleased)
+
+Two phones can shop one list, and Mealz opens faster.
+
+- Grocery changes and "make again" are item-level: they no longer need the week's exact revision, so a partner checking items off (or a stale second tab) no longer blocks your taps. Each change still bumps the revision, so a whole-week save from an older snapshot is still refused. Migration: `migrations/20261208150000_item_level_grocery_mutations.sql`.
+- A returning visit draws the last dashboard from this device at once, then refreshes it. Start-up calls (household, profile, latest week, ready ideas, weeks) now run side by side and are applied in the original order; opening a screen while they load is never undone.
+- The API remembers a verified session token for up to 60 seconds (never past its expiry) on a warm instance, so a page that opens with several calls checks the session with Supabase once.
+
+---
+
 ## v0.23.1 — 2026-12-08 · `4561ec7`
 
 Grocery list follows how the household shops.

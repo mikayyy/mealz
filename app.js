@@ -23,7 +23,7 @@ let s=structuredClone(DEFAULT_STATE);
 let weeklyDraft={days:[],useUp:'',notes:''};
 let readyIdeas=null;
 
-function save(){if(storageKey&&globalThis.MealzAuth?.session){const {syncError,...durableState}=s;localStorage.setItem(storageKey,JSON.stringify(durableState))}}
+function save(){if(storageKey&&globalThis.MealzAuth?.session){if(s.dashboardCache)s.dashboardCache.profile={adults:s.adults,children:s.children,dietTags:s.dietTags,eq:s.eq};const {syncError,...durableState}=s;localStorage.setItem(storageKey,JSON.stringify(durableState))}}
 function clearSyncError(){s.syncError=null}
 function esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function fmt(i){return `${i.quantity??''} ${i.unit||''} ${i.name}`.replace(/\s+/g,' ').trim()}
@@ -50,11 +50,11 @@ function cloudNote(){
 function view(v){document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.view===v));if(v==='meals')meals();else if(v==='groceries')groceries();else plan()}
 
 async function apiJson(url,options){const r=await fetch(url,options);const text=await r.text();let d={};if(text){try{d=JSON.parse(text)}catch{d={error:text}}}if(!r.ok){const error=new Error(d.error||`Request failed (${r.status}).`);error.status=r.status;error.code=d.code;throw error}return d}
-async function loadProfile(){if(DEV)return;try{const d=await apiJson('/api/profile');if(d.profile){const p=d.profile;s.adults=Math.max(0,Number(p.adults||0));s.children=Math.max(0,Number(p.children||0));s.dietTags=Array.isArray(p.dietTags)?p.dietTags:[];s.eq=Array.isArray(p.equipment)?p.equipment.filter(x=>PROFILE_EQUIPMENT.includes(x)):[];s.size=householdTotal()}clearSyncError();save()}catch(e){throw new Error('Could not load your Profile. Please try again.')}}
+async function loadProfile(pending,skip){if(DEV)return;try{const d=await (pending||apiJson('/api/profile'));if(skip?.())return;if(d.profile){const p=d.profile;s.adults=Math.max(0,Number(p.adults||0));s.children=Math.max(0,Number(p.children||0));s.dietTags=Array.isArray(p.dietTags)?p.dietTags:[];s.eq=Array.isArray(p.equipment)?p.equipment.filter(x=>PROFILE_EQUIPMENT.includes(x)):[];s.size=householdTotal()}clearSyncError();save()}catch(e){throw new Error('Could not load your Profile. Please try again.')}}
 async function saveProfileCloud(){if(DEV)return;await apiJson('/api/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(profilePayload())});readyIdeas=null;clearSyncError();save()}
 function hasLegacyGeneratedGroceries(items){return (items||[]).some(item=>item?.source==='generated'&&!item?.source_key&&!item?.user_modified)}
-async function loadActivePlan(){if(DEV)return;try{const d=await apiJson('/api/plan');if(d.plan){rememberWeekRevision(d.plan.week_start,d);s.viewWeekStart=d.plan.week_start;s.meals=sortMealsByDay(d.meals||[]);s.groceryItems=d.groceryItems||[];s.planId=d.plan.id;s.days=d.plan.cooking_days||[];s.useUp=d.plan.use_up||'';s.notes=d.plan.notes||'';s.checked={};for(const i of s.groceryItems)s.checked[i.id||groceryKey(i)]=!!i.checked;if(hasLegacyGeneratedGroceries(s.groceryItems)&&!s.pendingPlanSave&&!s.conflictedDraft)await syncPlan(d.plan.week_start)}clearSyncError();save()}catch(e){s.syncError=e.message;save()}}
-async function loadReadyIdeas(){if(DEV)return;try{const d=await apiJson(`/api/pregenerated-ideas?week_start=${encodeURIComponent(planningWeekStart())}`);readyIdeas=Array.isArray(d.ideas)&&d.ideas.length?d:null}catch(e){console.warn('Prepared ideas unavailable',e);readyIdeas=null}}
+async function loadActivePlan(pending,skip){if(DEV)return;try{const d=await (pending||apiJson('/api/plan'));if(skip?.())return;if(d.plan){rememberWeekRevision(d.plan.week_start,d);s.viewWeekStart=d.plan.week_start;s.meals=sortMealsByDay(d.meals||[]);s.groceryItems=d.groceryItems||[];s.planId=d.plan.id;s.days=d.plan.cooking_days||[];s.useUp=d.plan.use_up||'';s.notes=d.plan.notes||'';s.checked={};for(const i of s.groceryItems)s.checked[i.id||groceryKey(i)]=!!i.checked;if(hasLegacyGeneratedGroceries(s.groceryItems)&&!s.pendingPlanSave&&!s.conflictedDraft)await syncPlan(d.plan.week_start)}clearSyncError();save()}catch(e){s.syncError=e.message;save()}}
+async function loadReadyIdeas(pending){if(DEV)return;try{const d=await (pending||apiJson(`/api/pregenerated-ideas?week_start=${encodeURIComponent(planningWeekStart())}`));readyIdeas=Array.isArray(d.ideas)&&d.ideas.length?d:null}catch(e){console.warn('Prepared ideas unavailable',e);readyIdeas=null}}
 function rememberWeekRevision(start,data){const revision=data?.revision??data?.plan?.revision;if(Number.isSafeInteger(revision)&&revision>=0){s.weekRevisions=s.weekRevisions||{};s.weekRevisions[start]=revision}}
 async function syncPlan(weekStart=planningWeekStart(),retryPayload=null){
   const scope=storageKey,userId=globalThis.MealzAuth?.user?.id,selection=planningWeekStart();
@@ -219,13 +219,24 @@ function groceryData(){if(s.planId&&Array.isArray(s.groceryItems))return s.groce
 async function syncGrocery(item,checked){if(DEV||!s.planId||!item.id)return;try{const d=await apiJson('/api/plan',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'toggle',planId:s.planId,itemId:item.id,checked})});if(d.item)Object.assign(item,d.item);s.syncError=null;save()}catch(e){s.syncError=e.message;save()}}
 function groceries(animateKey){const before={};if(animateKey&&!window.matchMedia('(prefers-reduced-motion: reduce)').matches)document.querySelectorAll('.grocery-item[data-key]').forEach(el=>before[el.dataset.key]=el.getBoundingClientRect().top);if(!s.meals.length){app.innerHTML='<h1>grocery list</h1><div class="status status--info">generate a plan first.</div>';return}const a=groceryData(),cats=[...new Set(a.map(i=>i.category))];app.innerHTML=`<h1>grocery list</h1><p class=subtle>Trader Joe's first · Wegmans backup</p>${cloudNote()}<p class=small>checked items move to the bottom of their section.</p>${cats.map(c=>{const z=a.filter(i=>i.category===c).sort((x,y)=>(s.checked[x.key]?1:0)-(s.checked[y.key]?1:0)||x.name.localeCompare(y.name));return `<section class=category><h3>${esc(c)}</h3>${z.map(i=>`<label class="grocery-item ${s.checked[i.key]?'checked':''}" data-key="${encodeURIComponent(i.key)}"><input type=checkbox data-k="${encodeURIComponent(i.key)}" ${s.checked[i.key]?'checked':''}><span>${esc(fmt(i))}</span></label>`).join('')}</section>`}).join('')}`;if(animateKey&&Object.keys(before).length)requestAnimationFrame(()=>{document.querySelectorAll('.grocery-item[data-key]').forEach(el=>{const old=before[el.dataset.key];if(old==null)return;const delta=old-el.getBoundingClientRect().top;if(Math.abs(delta)>1)el.animate([{transform:`translateY(${delta}px)`},{transform:'translateY(0)'}],{duration:340,easing:'cubic-bezier(.2,.8,.2,1)'})});const moved=document.querySelector(`.grocery-item[data-key="${CSS.escape(encodeURIComponent(animateKey))}"]`);if(moved)moved.animate([{opacity:.55},{opacity:1}],{duration:340,easing:'ease-out'})});document.querySelectorAll('.grocery-item input').forEach(b=>b.onchange=()=>{const k=decodeURIComponent(b.dataset.k),item=a.find(i=>i.key===k);s.checked[k]=b.checked;save();groceries(k);if(item)syncGrocery(item,b.checked)})}
 
-async function boot(){
+async function boot({keepNavigation=false}={}){
   document.querySelectorAll('.nav-btn').forEach(b=>b.onclick=()=>view(b.dataset.view));
   if(!Array.isArray(s.eq))s.eq=[];if(!Array.isArray(s.dietTags))s.dietTags=[];if(!Number.isFinite(Number(s.adults)))s.adults=3;if(!Number.isFinite(Number(s.children)))s.children=Math.max(0,(Number(s.size)||5)-s.adults);s.size=householdTotal();
-  await loadProfile();
-  await loadActivePlan();
-  await loadReadyIdeas();
+  // Start every request at once, then apply the answers in a fixed order so
+  // sync messages settle the same way they did when the calls ran one by one.
+  const epoch=typeof navigationEpoch!=='undefined'?navigationEpoch:0;
+  const navigated=()=>keepNavigation&&typeof navigationEpoch!=='undefined'&&navigationEpoch!==epoch;
+  const prefetch=url=>{if(DEV)return null;const pending=apiJson(url);pending.catch(()=>{});return pending};
+  const pending={profile:prefetch('/api/profile'),plan:prefetch('/api/plan'),ideas:prefetch(`/api/pregenerated-ideas?week_start=${encodeURIComponent(planningWeekStart())}`),
+    weeks:typeof weeksOverviewUrl==='function'?prefetch(weeksOverviewUrl()):null};
+  await loadProfile(pending.profile,()=>navigated()&&!!document.querySelector('#profileDone'));
+  await loadActivePlan(pending.plan,navigated);
+  await loadReadyIdeas(pending.ideas);
+  if(pending.weeks&&typeof loadWeeksOverview==='function')await loadWeeksOverview(true,pending.weeks);
   save();
+  // A returning visit already shows its cached dashboard; never pull the
+  // person back to it if they moved on while these requests were running.
+  if(navigated())return;
   await plan();
 }
 // account-client.js starts boot only after auth and household resolution.
