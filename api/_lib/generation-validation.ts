@@ -20,7 +20,7 @@ function texts(value: unknown,label: string,max: number){
 export function generationInput(body: any){
   if(!body||typeof body!=='object'||Array.isArray(body)||JSON.stringify(body).length>100_000)throw new GenerationInputError('This request is too large or invalid.');
   const householdSize=integer(body.householdSize,'Household size',1,40,5);
-  return {householdSize,adults:integer(body.adults,'Adults',0,40,0),children:integer(body.children,'Children',0,40,0),dietTags:texts(body.dietTags,'Dietary preferences',30),equipment:texts(body.equipment,'Equipment',30),useUp:text(body.useUp,'Ingredients to use up',2000),notes:text(body.notes,'Weekly notes',4000)};
+  return {householdSize,adults:integer(body.adults,'Adults',0,40,0),children:integer(body.children,'Children',0,40,0),dietTags:texts(body.dietTags,'Dietary preferences',30),equipment:texts(body.equipment,'Equipment',30),neverUse:body.neverUse==null?undefined:texts(body.neverUse,'Never use',20),avoid:body.avoid==null?undefined:texts(body.avoid,'Avoid',20),stores:body.stores==null?undefined:texts(body.stores,'Stores',10),useUp:text(body.useUp,'Ingredients to use up',2000),notes:text(body.notes,'Weekly notes',4000)};
 }
 export function generationDays(days: unknown){
   if(!validCookingDays(days))throw new GenerationInputError('Choose up to seven different cooking days.');

@@ -43,6 +43,9 @@ export const MIGRATIONS = [
 
   // v0.23.2 — item-level grocery and feedback changes skip the week revision check
   '20261208150000_item_level_grocery_mutations.sql',
+
+  // v0.23.5 — profile food rules (never use, avoid) + quick-login PIN lockout
+  '20261208190000_profile_food_rules.sql',
 ];
 
 /**
@@ -64,13 +67,13 @@ export const REQUIRED_TABLES = [
 ];
 
 export const REQUIRED_COLUMNS = {
-  profiles: ['id', 'household_id', 'profile_key', 'adults', 'children'],
+  profiles: ['id', 'household_id', 'profile_key', 'adults', 'children', 'never_use', 'avoid', 'stores'],
   weekly_plans: ['id', 'household_id', 'week_start', 'revision'],
   meals: ['id', 'weekly_plan_id'],
   grocery_items: ['id', 'weekly_plan_id', 'source', 'source_key', 'deleted', 'user_modified', 'needed_this_week'],
   households: ['id', 'name', 'created_by', 'join_code_hash'],
   household_members: ['household_id', 'user_id', 'role'],
-  mealz_trusted_devices: ['id', 'user_id', 'device_token_hash', 'pin_hash'],
+  mealz_trusted_devices: ['id', 'user_id', 'device_token_hash', 'pin_hash', 'failed_pin_attempts'],
   mealz_rate_limits: ['bucket_key', 'window_start', 'hits'],
   mealz_plan_save_receipts: ['household_id', 'user_id', 'request_key', 'week_start', 'request_hash', 'plan_id'],
 };
@@ -102,4 +105,5 @@ export const REQUIRED_FUNCTIONS = [
   'mealz_mutate_grocery',
   'mealz_set_feedback',
   'mealz_week_result',
+  'mealz_record_pin_failure',
 ];

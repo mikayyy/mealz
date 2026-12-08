@@ -14,6 +14,8 @@ Mealz intentionally separates state by lifetime:
 
 The canonical Profile belongs to a household in `profiles`, uniquely keyed by `(household_id, profile_key)` with `profile_key='default'`. Saves use an atomic upsert. Members share the Profile and meal data through membership-based RLS. The historical SQL migrations preserve prototype data; runtime APIs no longer read or write legacy Profile rows.
 
+Since v0.23.5 the Profile also owns the household's food rules: `never_use`, `avoid` and `stores` (text arrays). `foodRulesInstruction` in `api/_lib/profile.ts` turns them into prompt text for ideas, recipes, swaps and the Friday prep; no prompt hardcodes them. When a caller sends no value (an older client) the server uses the old defaults for prompts and leaves the stored columns untouched on save; an empty list means "none".
+
 ## Week identity
 
 A Mealz week always runs Monday through Sunday. New work should pass an explicit `week_start` (`YYYY-MM-DD`) whenever reading or writing a saved plan. Avoid adding new flows that mean “latest active plan.” The legacy boot hydration still supports that fallback for compatibility and should be removed once all boot state is week-explicit.
@@ -77,6 +79,20 @@ a normal session is persisted and auto-refreshed in browser storage.
 Trusted-device records and the rate-limit table are service-only and cannot be
 read by authenticated or anonymous browser roles.
 
+Since v0.23.5 each wrong code calls `mealz_record_pin_failure`, which counts
+misses atomically and revokes the device at 10 in a row; a correct code resets
+the count. A locked, revoked or unknown device answers with `forget: true`, and
+the browser drops the remembered account and shows the normal sign-in.
+
+## Security headers
+
+`vercel.json` sends a Content-Security-Policy on every path: scripts from the
+site and `cdn.jsdelivr.net` (the pinned Supabase SDK) only, no inline script,
+network calls to the site and `*.supabase.co`, fonts from Google Fonts, no
+framing and no plugins. Inline `style` attributes are still allowed because the
+vanilla screens use them. Any new third-party script or API host must be added
+there, and `tests/browser/profile-rules.test.js` fails on any CSP violation.
+
 ## Known technical debt
 
 - **Live generation timing and Friday preparation.** On-demand generation is bounded locally; preview performance and the separate multi-household cron's resumability/scaling remain unverified.
@@ -122,6 +138,7 @@ The canonical order is:
 9. `migrations/20260924161500_sundry_intent_v0220.sql`
 10. `migrations/20261006015243_transactional_week_saves.sql` — applied 2026-12-08
 11. `migrations/20261208150000_item_level_grocery_mutations.sql` — applied 2026-12-08 (functions only; safe before or after the app deploy)
+12. `migrations/20261208190000_profile_food_rules.sql` — v0.23.5; apply BEFORE the app deploy (the app writes the new columns, and schema probes require them)
 
 ### Migration verification
 

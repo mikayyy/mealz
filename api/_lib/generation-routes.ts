@@ -1,6 +1,6 @@
 import {callOpenAIWithRetry} from './openai.js';
 import {recipeSchema,swapSchema,ideasSchema} from './schemas.js';
-import {dietaryInstruction,equipmentInstruction,kidInstruction} from './profile.js';
+import {dietaryInstruction,equipmentInstruction,kidInstruction,foodRulesInstruction} from './profile.js';
 import {requireUser} from './auth.js';
 import {dataDb} from './supabase.js';
 import {enforceRateLimit} from './rate-limit.js';
@@ -18,8 +18,8 @@ async function access(auth,budget: RequestBudget,telemetry: Telemetry){
   await budget.stage('rate_limit',telemetry,()=>enforceRateLimit(`ai:${context.householdId}`,20,900,{signal:budget.signal}));
   return context;
 }
-function profilePrompt(input){
-  return `Household size: ${input.householdSize} (${input.adults} adults, ${input.children} children). ${kidInstruction(input.children)} ${equipmentInstruction(input.equipment)} Ingredients to use when sensible: ${input.useUp||'none'}. Weekly notes: ${input.notes||'none'}. ${dietaryInstruction(input.dietTags)} Primary store is Trader Joe's; Wegmans is backup. Never use beef or pork. Avoid mushrooms when practical.`;
+export function profilePrompt(input){
+  return `Household size: ${input.householdSize} (${input.adults} adults, ${input.children} children). ${kidInstruction(input.children)} ${equipmentInstruction(input.equipment)} Ingredients to use when sensible: ${input.useUp||'none'}. Weekly notes: ${input.notes||'none'}. ${dietaryInstruction(input.dietTags)} ${foodRulesInstruction(input)}`;
 }
 const recipePrompt=`Use only these grocery categories: Produce, Meat & Seafood, Dairy & Eggs, Frozen, Bakery, Pantry, Other. Ingredient quantity must be a number or null. Keep ingredients practical and instructions concise but complete.`;
 

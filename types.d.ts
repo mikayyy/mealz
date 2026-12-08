@@ -77,10 +77,12 @@ export interface Profile {
   householdSize: number;
   dietTags: string[];
   equipment: string[];
+  neverUse: string[];
+  avoid: string[];
   stores: string[];
 }
 
-export type ProfileInput = Partial<Pick<Profile, 'adults' | 'children' | 'dietTags' | 'equipment'>>;
+export type ProfileInput = Partial<Pick<Profile, 'adults' | 'children' | 'dietTags' | 'equipment' | 'neverUse' | 'avoid' | 'stores'>>;
 
 export type HouseholdRole = 'owner' | 'member';
 

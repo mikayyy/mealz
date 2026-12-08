@@ -44,7 +44,7 @@
     }
     const response=await nativeFetch('/api/quick-login',{method:'POST',headers,body:JSON.stringify(body)});
     const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(data.error||'Quick login is unavailable.');
+    if(!response.ok){const error=new Error(data.error||'Quick login is unavailable.');error.forget=data.forget===true;throw error}
     return data;
   }
 
@@ -82,6 +82,7 @@
         sessionStorage.setItem(QUICK_UNLOCK_KEY,'1');
         location.reload();
       }catch(error){
+        if(error?.forget){forgetRemembered(userId);return renderGate('signin',error.message)}
         button.disabled=false;input.disabled=false;input.value='';input.focus();
         status.textContent=error.message||'that code did not work.';
       }

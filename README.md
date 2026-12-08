@@ -8,12 +8,15 @@ Current stack: Vercel, OpenAI Responses API, Supabase, and GitHub.
 
 ## Current release
 
-**v0.23.4** (release candidate; unreleased) — The grocery list gets the top of the screen.
+**v0.23.5** (release candidate; unreleased) — Your food rules live on the profile, and a few security gaps close.
 
-- A slim top bar with one account menu, a week bar with a meals | groceries switch, and a grocery count bar that stays pinned while you scroll. The first item moves from 469 pt to about 227 pt down an iPhone 13.
-- The dashboard puts this week first Monday to Thursday and next week first Friday to Sunday, with groceries as the main button.
+- Profile has never use, avoid when you can, and where you shop. Every AI prompt reads them; existing profiles start with the old hardcoded rules, so meals do not change until you edit them.
+- Profile text is escaped, the site sends a Content-Security-Policy, and quick login turns off after 10 wrong codes in a row.
+- Needs migration `20261208190000_profile_food_rules.sql` applied before deploy.
 
-Also live: **v0.23.3** (deployed 2026-12-08) — Back and Forward stay inside Mealz, no zoom on text fields, reliable Undo deletes, and "plan this week".
+Also live: **v0.23.4** (deployed 2026-12-08) — slim top bar and account menu, week bar with a meals | groceries switch, pinned grocery count bar, day-aware dashboard.
+
+Earlier: **v0.23.3** (deployed 2026-12-08) — Back and Forward stay inside Mealz, no zoom on text fields, reliable Undo deletes, and "plan this week".
 
 Earlier: **v0.23.2** (2026-12-08) two phones can shop one list (migration `20261208150000_item_level_grocery_mutations.sql` applied), and returning visits show the dashboard at once while start-up calls run side by side.
 
@@ -29,7 +32,10 @@ Preview deployments use their own Supabase project, never production data: see [
 
 ## Changelog (recent)
 
-### v0.23.4 — grocery and dashboard layout (release candidate)
+### v0.23.5 — profile food rules and security (release candidate)
+- Never use / avoid / stores on the profile drive every prompt; escaped profile text; CSP header; quick-login lockout after 10 wrong codes.
+
+### v0.23.4 — grocery and dashboard layout (deployed 2026-12-08)
 - Slim top bar and account menu, week bar with a meals | groceries switch, pinned grocery count bar, plural counts, day-aware dashboard order.
 
 ### v0.23.3 — phone navigation polish (deployed 2026-12-08)

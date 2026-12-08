@@ -52,3 +52,8 @@ input,textarea,select{font-size:16px}
 .category{margin-top:22px}
 @media(max-width:480px){.topbar{padding:4px 6px 4px 18px}main{padding-top:12px}.grocery-toolbar{margin-inline:-18px;padding-inline:18px}}
 .week-cards+.profile-row{margin-top:0;border-top:0}
+
+/* v0.23.5 food rules card */
+.food-rules .label{display:block;margin:16px 0 6px}
+.food-rules .small+.label{margin-top:10px}
+.food-rules input{width:100%;box-sizing:border-box}
