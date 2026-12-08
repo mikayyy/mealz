@@ -101,7 +101,7 @@ read by authenticated or anonymous browser roles.
 | Preview (every branch) | `mealz-v0230-preview` (`haqifhywyswptyykncnm`) | Synthetic accounts only. Free project, paused between test sessions; restore it before using a preview URL. |
 | Development (`vercel dev`) | as configured locally | Prefer the local Supabase stack (`docs/local-supabase.md`). |
 
-Since 2026-12-08 the unscoped Preview `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` point at the preview project. The old Preview copies of the production values are parked on the merged branch `release/v0.23.0-reliable-planning` and marked RETIRED; delete them rather than unscoping them. A preview deployment never reads or writes production data. While the preview project is paused, preview sign-in and API calls fail; that is expected.
+Since 2026-12-08 the unscoped Preview `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` point at the preview project. The old Preview copies of the production values were deleted the same day; never add production values to the Preview environment again. A preview deployment never reads or writes production data. While the preview project is paused, preview sign-in and API calls fail; that is expected.
 
 Every migration applied to production is also applied to the preview project, in manifest order. Preview users must be created in the preview project (Auth); production passwords do not work there.
 

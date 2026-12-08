@@ -6,7 +6,7 @@ branch on `https://github.com/mikayyy/mealz`.
 
 ---
 
-## v0.23.3 — release candidate (unreleased)
+## v0.23.3 — 2026-12-08 · `32d29a1`
 
 Mealz behaves like a phone app.
 

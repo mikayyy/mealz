@@ -8,12 +8,12 @@ Current stack: Vercel, OpenAI Responses API, Supabase, and GitHub.
 
 ## Current release
 
-**v0.23.3** (release candidate; unreleased) — Mealz behaves like a phone app.
+**v0.23.3** (released) — Mealz behaves like a phone app. Deployed 2026-12-08.
 
 - Back and Forward gestures move between Mealz screens instead of leaving the app.
 - No zoom when tapping text fields, a steady grocery header, deletes that survive closing the app, and "plan this week" for an empty current week.
 
-Also live: **v0.23.2** (deployed 2026-12-08) — two phones can shop one list (migration `20261208150000_item_level_grocery_mutations.sql` applied), and returning visits show the dashboard at once while start-up calls run side by side.
+Earlier: **v0.23.2** (2026-12-08) two phones can shop one list (migration `20261208150000_item_level_grocery_mutations.sql` applied), and returning visits show the dashboard at once while start-up calls run side by side.
 
 Earlier: **v0.23.1** (2026-12-08) grocery list follows how the household shops; **v0.23.0** (2026-12-08) transactional week saves and bounded generation.
 
@@ -27,7 +27,7 @@ Preview deployments use their own Supabase project, never production data: see [
 
 ## Changelog (recent)
 
-### v0.23.3 — phone navigation polish (release candidate)
+### v0.23.3 — phone navigation polish (deployed 2026-12-08)
 - Back/Forward inside the app, 16px inputs, steady grocery header, reliable Undo deletes, plan an empty current week.
 
 ### v0.23.2 — shared shopping and faster start (deployed 2026-12-08)
