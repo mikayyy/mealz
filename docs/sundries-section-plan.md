@@ -4,6 +4,9 @@
 **Release:** v0.22.0
 **Last reviewed:** 2026-09-25
 
+> **2026-12-06:** Salt and pepper are recipe-only again, and the catalog grew to
+> include baking staples and butter. See `docs/grocery-list-rules.md`.
+
 ## Objective
 
 Add a collapsible **Sundries** section at the top of the grocery list for

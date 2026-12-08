@@ -15,11 +15,13 @@ test('saved grocery list supports toggle, add, edit, and delete without changing
   page.setDefaultTimeout(5000);
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   const weekStart='2026-09-21';let plan={id:'plan-1',week_start:weekStart,cooking_days:['Monday'],use_up:null,notes:null};
-  const meals=[{id:'meal-1',day:'Monday',title:'Tomato pasta',description:'A fast pasta.',servings:4,total_minutes:20,difficulty:'Easy',tags:[],kid_note:null,ingredients:[{name:'Diced tomatoes',quantity:2,unit:'cans',category:'Pantry',optional:false},{name:'Long-grain white rice',quantity:1,unit:'cup',category:'Pantry',optional:false},{name:'Kosher salt',quantity:1,unit:'tsp',category:'Pantry',optional:false}],steps:['Cook the pasta.']}];
+  const meals=[{id:'meal-1',day:'Monday',title:'Tomato pasta',description:'A fast pasta.',servings:4,total_minutes:20,difficulty:'Easy',tags:[],kid_note:null,ingredients:[{name:'Diced tomatoes',quantity:2,unit:'cans',category:'Pantry',optional:false},{name:'Long-grain white rice',quantity:1,unit:'cup',category:'Pantry',optional:false},{name:'Kosher salt',quantity:1,unit:'tsp',category:'Pantry',optional:false},{name:'Extra-virgin olive oil',quantity:2,unit:'tbsp',category:'Pantry',optional:false},{name:'Water',quantity:4,unit:'cups',category:'Other',optional:false}],steps:['Cook the pasta.']}];
   let groceries=[
     {id:'g-1',weekly_plan_id:plan.id,name:'tomato',quantity:2,unit:'cans',category:'Pantry',checked:false,needed_this_week:false,source:'generated',source_key:'tomato::cans',user_modified:false,deleted:false},
     {id:'g-rice',weekly_plan_id:plan.id,name:'long-grain white rice',quantity:1,unit:'cup',category:'Pantry',checked:false,needed_this_week:false,source:'generated',source_key:'long-grain white rice::volume',user_modified:false,deleted:false},
-    {id:'g-salt',weekly_plan_id:plan.id,name:'kosher salt',quantity:1,unit:'tsp',category:'Pantry',checked:false,needed_this_week:false,source:'generated',source_key:'kosher salt::volume',user_modified:false,deleted:false}
+    {id:'g-salt',weekly_plan_id:plan.id,name:'kosher salt',quantity:1,unit:'tsp',category:'Pantry',checked:false,needed_this_week:false,source:'generated',source_key:'kosher salt::volume',user_modified:false,deleted:false},
+    {id:'g-oil',weekly_plan_id:plan.id,name:'extra-virgin olive oil',quantity:2,unit:'tbsp',category:'Pantry',checked:false,needed_this_week:false,source:'generated',source_key:'extra-virgin olive oil::volume',user_modified:false,deleted:false},
+    {id:'g-water',weekly_plan_id:plan.id,name:'water',quantity:1,unit:'quart',category:'Other',checked:false,needed_this_week:false,source:'generated',source_key:'water::quart',user_modified:false,deleted:false}
   ];
   let failNeeded=false;
   const requests=[];
@@ -69,6 +71,7 @@ test('saved grocery list supports toggle, add, edit, and delete without changing
     const disclosure=page.locator('.grocery-sundries');
     assert.equal(await disclosure.evaluate(el=>el instanceof HTMLDetailsElement&&el.open),false);
     assert.match(await disclosure.locator('summary').innerText(),/2 used this week · 0 to buy/);
+    assert.equal(await page.locator('.grocery-item').filter({hasText:/kosher salt|water/i}).count(),0,'water and salt stay recipe-only');
     assert.equal(await page.locator('.category').first().evaluate(el=>el.classList.contains('grocery-sundries')),true);
     await disclosure.locator('summary').click();
     const rice=page.locator('.grocery-item').filter({hasText:'long-grain white rice'});
