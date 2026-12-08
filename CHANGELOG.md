@@ -15,6 +15,7 @@ Mealz behaves like a phone app.
 - The grocery screen keeps its breadcrumbs after a tap instead of switching to an older header.
 - A delete waiting behind Undo is sent when the screen changes or the app is hidden (iOS often skips `pagehide`), uses `keepalive`, and is sent for its own week even if another week is now open. Deleted rows no longer come back from the in-session week cache.
 - An empty current week shows "plan this week"; the planning screen names the week it is planning, and prepared ideas are offered only for the week they were made for.
+- Preview deployments now use their own Supabase project (`mealz-v0230-preview`) for every branch, never the production database. No app code change; see "Environments" in `docs/architecture.md`.
 
 ---
 

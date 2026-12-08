@@ -23,6 +23,8 @@ Local acceptance and repeatable verification commands: [v0.23.0 local acceptance
 
 Full local account and database setup: [Docker/Supabase startup, sign-in and shutdown](docs/local-supabase.md).
 
+Preview deployments use their own Supabase project, never production data: see [Environments](docs/architecture.md#environments).
+
 ## Changelog (recent)
 
 ### v0.23.3 — phone navigation polish (release candidate)
