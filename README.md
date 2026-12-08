@@ -8,20 +8,14 @@ Current stack: Vercel, OpenAI Responses API, Supabase, and GitHub.
 
 ## Current release
 
-**v0.23.2** (release candidate; unreleased) — Two phones can shop one list, and Mealz opens faster.
+**v0.23.3** (release candidate; unreleased) — Mealz behaves like a phone app.
 
-- Grocery checks, edits and "make again" no longer need the week's exact revision, so household members don't block each other. Whole-week saves keep conflict protection. Needs migration `20261208150000_item_level_grocery_mutations.sql` (apply before or after deploying; either order is safe).
-- A returning visit shows the last dashboard at once while start-up calls run side by side.
+- Back and Forward gestures move between Mealz screens instead of leaving the app.
+- No zoom when tapping text fields, a steady grocery header, deletes that survive closing the app, and "plan this week" for an empty current week.
 
-Also live: **v0.23.1** (deployed 2026-12-08) — Grocery list follows how the household shops.
+Also live: **v0.23.2** (deployed 2026-12-08) — two phones can shop one list (migration `20261208150000_item_level_grocery_mutations.sql` applied), and returning visits show the dashboard at once while start-up calls run side by side.
 
-- Keeps water, ice, salt and pepper on recipes only, and moves pantry staples (baking basics, butter, soy sauce, vinegar, oils, spices) into Sundries.
-- Merges arbitrary recipe variants and synonyms into one product, picks one option from "X or Y" lines, and reads past commas ("Boneless, skinless chicken thighs").
-- Rolls recipe amounts into store packages: cans, cartons, bags, bunches and heads; whole items round up.
-
-Rules: [grocery list rules](docs/grocery-list-rules.md).
-
-Also live: **v0.23.0** (deployed 2026-12-08) — transactional week saves with conflict detection and safe retries, and generation bounded to a 50-second budget. Its migration (`weekly_plans.revision`, `mealz_save_week`) is applied in production.
+Earlier: **v0.23.1** (2026-12-08) grocery list follows how the household shops; **v0.23.0** (2026-12-08) transactional week saves and bounded generation.
 
 See [CHANGELOG.md](CHANGELOG.md) for the complete version history.
 
@@ -29,7 +23,15 @@ Local acceptance and repeatable verification commands: [v0.23.0 local acceptance
 
 Full local account and database setup: [Docker/Supabase startup, sign-in and shutdown](docs/local-supabase.md).
 
+Preview deployments use their own Supabase project, never production data: see [Environments](docs/architecture.md#environments).
+
 ## Changelog (recent)
+
+### v0.23.3 — phone navigation polish (release candidate)
+- Back/Forward inside the app, 16px inputs, steady grocery header, reliable Undo deletes, plan an empty current week.
+
+### v0.23.2 — shared shopping and faster start (deployed 2026-12-08)
+- Item-level grocery and feedback changes skip the week revision check; cached dashboard and parallel start-up.
 
 ### v0.23.1 — grocery list cleanup (deployed 2026-12-08)
 - Recipe-only water, salt and pepper; expanded Sundries; variant, synonym and "or" handling; store-package rounding.
