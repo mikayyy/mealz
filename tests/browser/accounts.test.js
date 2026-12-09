@@ -129,9 +129,9 @@ test('account browser flows',async t=>{
       assert.equal(await p.locator('#app h1').textContent(),'profile');
       f.failSave=false;await p.locator('#profileDone').click();await p.locator('[data-week-action="edit-profile"]').waitFor();
       assert.equal(f.profiles.get('existing').adults,4);
-      await p.locator('#accountSettings').click();p.on('dialog',dialog=>dialog.accept());await p.locator('#replaceInvite').click();await p.locator('.invite-code').waitFor();
+      await p.locator('#accountMenuButton').click();await p.locator('#accountSettings').click();p.on('dialog',dialog=>dialog.accept());await p.locator('#replaceInvite').click();await p.locator('.invite-code').waitFor();
       assert.equal(await p.locator('.invite-code').textContent(),'NEWC-2345');
-      await p.locator('#signOut').click();await p.locator('#mealzAuthEmail').waitFor();
+      await p.locator('#accountMenuButton').click();await p.locator('#signOut').click();await p.locator('#mealzAuthEmail').waitFor();
       assert.equal(await p.locator('#app').textContent(),'');
       await f.close();
     });
@@ -143,7 +143,7 @@ test('account browser flows',async t=>{
       await p.getByText('Cloud sync delayed.',{exact:true}).waitFor();
       await p.evaluate(()=>view('groceries'));
       await p.getByText('2 cans tomatoes',{exact:true}).waitFor();
-      const stored=await p.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage).find(key=>key.startsWith('mealz:existing@test.com:')))||'{}'));
+      const stored=await p.evaluate(()=>JSON.parse(localStorage.getItem(storageKey)||'{}'));
       assert.equal(stored.syncError,undefined);
       assert.equal(stored.meals[0].title,'Tomato pasta');
       assert.equal(stored.groceryItems[0].name,'tomatoes');
@@ -178,7 +178,7 @@ test('account browser flows',async t=>{
       await p.locator('#householdInput').fill('JOIN-2345');await p.locator('#householdForm button').click();
       await p.locator('[data-week-action="edit-profile"]').click();
       assert.equal(await p.locator('[data-tag="Vegan"]').getAttribute('class'),'preference-btn selected');
-      await p.locator('#accountSettings').click();assert.equal(await p.locator('#replaceInvite').count(),0);
+      await p.locator('#accountMenuButton').click();await p.locator('#accountSettings').click();assert.equal(await p.locator('#replaceInvite').count(),0);
       assert.ok(!f.requests.some(r=>r.path==='/api/profile'&&r.method==='POST'));
       await f.close();
     });
@@ -200,11 +200,11 @@ test('account browser flows',async t=>{
       await p.locator('[data-week-action="edit-profile"]').waitFor();
       const stored=await p.evaluate(()=>localStorage.getItem('mealz:quick-login:v1'));
       assert.ok(stored.includes('Michael'));assert.ok(!stored.includes('2468'));
-      await p.locator('#signOut').click();await p.getByText('Michael',{exact:true}).waitFor();
+      p.once('dialog',dialog=>dialog.accept());await p.locator('#accountMenuButton').click();await p.locator('#signOut').click();await p.getByText('Michael',{exact:true}).waitFor();
       assert.equal(await p.locator('.remembered-account').count(),1);
       await p.getByText('Michael',{exact:true}).click();await p.locator('#quickPin').fill('0000');await p.locator('#quickPinForm button').click();await p.getByText('That code did not work.',{exact:true}).waitFor();
       await p.locator('#quickPin').fill('2468');await p.locator('#quickPinForm button').click();await p.locator('[data-week-action="edit-profile"]').waitFor();
-      await p.locator('#accountSettings').click();await p.locator('#forgetQuickLogin').click();
+      await p.locator('#accountMenuButton').click();await p.locator('#accountSettings').click();await p.locator('#forgetQuickLogin').click();
       await p.locator('#forgetQuickLogin').waitFor({state:'detached'});
       assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem('mealz:quick-login:v1')||'[]').length),0);
       await f.close();
@@ -218,12 +218,12 @@ test('account browser flows',async t=>{
     await t.test('account password changes support reveal and reopen hidden',async()=>{
       const f=await fixture('existing@test.com'),p=f.page;
       await p.goto('http://mealz.test');await p.locator('[data-week-action="edit-profile"]').waitFor();
-      await p.locator('#accountSettings').click();await p.locator('#setPassword').click();
+      await p.locator('#accountMenuButton').click();await p.locator('#accountSettings').click();await p.locator('#setPassword').click();
       await revealPassword(p,'new-account-password');
       if(process.env.MEALZ_SCREENSHOT_DIR)await p.screenshot({path:process.env.MEALZ_SCREENSHOT_DIR+'/password-reveal.png',fullPage:true});
       await p.locator('form button[type="submit"]').click();
       await p.locator('[data-week-action="edit-profile"]').waitFor();
-      await p.locator('#accountSettings').click();await p.locator('#setPassword').click();
+      await p.locator('#accountMenuButton').click();await p.locator('#accountSettings').click();await p.locator('#setPassword').click();
       assert.equal(await p.locator('#mealzAuthPassword').getAttribute('type'),'password');
       assert.equal(await p.locator('#mealzAuthPassword').inputValue(),'');
       await f.close();

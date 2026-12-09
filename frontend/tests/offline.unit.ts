@@ -137,20 +137,13 @@ test("an ambiguous retry already at the desired state is acknowledged without an
   assert.equal(writes, 0);
 });
 
-test("changed accounts, replaced plans, deleted rows, and conflicting edits never send writes", async () => {
+test("changed accounts, replaced plans and deleted rows never send writes", async () => {
   const value = enqueue(sample(), "2026-10-19", item.id, { checked: true });
   let writes = 0;
   const cases = [
     { scope: { ...scope, userId: "other" }, week: sample().weeks[0]! },
     { scope, week: { ...sample().weeks[0]!, id: "replacement" } },
     { scope, week: { ...sample().weeks[0]!, groceries: [] } },
-    {
-      scope,
-      week: {
-        ...sample().weeks[0]!,
-        groceries: [{ ...item, updated_at: "other-change" }],
-      },
-    },
   ];
   for (const entry of cases)
     await assert.rejects(
@@ -232,67 +225,38 @@ test("household choice discards this item's queued edits while preserving other 
   );
 });
 
-test("keeping my change rebases it for another check and asks again if the household changes again", async () => {
+test("D9: a queued tap wins over a household change to the same item", async () => {
+  // Someone else unchecked and re-saved rice while this phone was offline.
   const queued = enqueue(sample(), "2026-10-19", item.id, { checked: true });
   const fresh = {
     ...sample().weeks[0]!,
-    groceries: [{ ...item, updated_at: "v2" }],
+    revision: 7,
+    groceries: [{ ...item, checked: false, updated_at: "v2" }],
   };
-  let review: ShoppingConflict | undefined;
-  await assert.rejects(
-    flushQueue(
-      queued,
-      {
-        verify: async () => scope,
-        read: async () => fresh,
-        write: async () => item,
-      },
-      () => {},
-    ),
-    (error) => {
-      if (!(error instanceof QueueConflict)) return false;
-      review = error.review;
-      return !!review;
-    },
-  );
-  assert.ok(review);
-  const resolved = resolveShoppingConflict(queued, review, "keep_mine");
-  assert.equal(resolved.pending[0]?.baseUpdatedAt, "v2");
-  assert.equal(resolved.weeks[0]?.groceries[0]?.checked, true);
-  let writes = 0;
-  await assert.rejects(
-    flushQueue(
-      resolved,
-      {
-        verify: async () => scope,
-        read: async () => ({
-          ...fresh,
-          groceries: [{ ...item, updated_at: "v3" }],
-        }),
-        write: async () => {
-          writes++;
-          return item;
-        },
-      },
-      () => {},
-    ),
-    QueueConflict,
-  );
-  assert.equal(writes, 0);
+  const sent: Array<{ checked?: boolean; revision?: number }> = [];
+  let reads = 0;
   const done = await flushQueue(
-    resolved,
+    enqueue(queued, "2026-10-19", item.id, { needed_this_week: true }),
     {
       verify: async () => scope,
-      read: async () => fresh,
-      write: async () => {
-        writes++;
+      read: async () => {
+        reads++;
+        return fresh;
+      },
+      write: async (request, week) => {
+        sent.push({
+          checked: request.action === "toggle" ? request.checked : undefined,
+          revision: week.revision,
+        });
         return { ...item, checked: true, updated_at: "v3" };
       },
     },
     () => {},
   );
   assert.equal(done.pending.length, 0);
-  assert.equal(writes, 1);
+  assert.deepEqual(sent, [{ checked: true, revision: 7 }]);
+  assert.equal(reads, 1, "one read per week per flush");
+  assert.equal(done.weeks[0]?.groceries[0]?.checked, true);
 });
 
 test("replaced weeks cannot receive old edits and stale review decisions cannot replay", () => {

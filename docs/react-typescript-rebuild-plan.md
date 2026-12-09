@@ -1,8 +1,8 @@
 # Mealz React + TypeScript rebuild — living plan
 
-Last updated: 2026-10-19 (America/New_York)
-Status: D1–D3 accepted; fixture-backed React foundation implemented on feat/react-frontend-foundation; password sign-in/read adapters and offline reads are implemented; hosted acceptance and live queue replay remain pending.
-Owner: Mike Munoz, with Codex as implementation collaborator.
+Last updated: 2026-12-08 (America/New_York)
+Status: D1–D4, D6 and D9 accepted; connected grocery writes are live in the preview build. The legacy app moved from v0.22.0 to v0.23.5 while this branch waited (Dec 2026 review, steps 1–6). This branch now merges main, and the December carry-overs and two new decisions (D8, D9) are recorded below. Live writes, queue replay and hosted acceptance remain pending.
+Owner: Mike Munoz. Implementation collaborators: Codex (Oct 2026), Claude (Dec 2026).
 Implementation: [draft PR #23](https://github.com/mikayyy/mealz/pull/23), branch feat/react-frontend-foundation.
 
 ## Working agreement
@@ -62,14 +62,49 @@ Existing architecture notes sometimes retain .js backend paths even though backe
 - [ ] Sundries disclosure, week-specific purchase intent, checked state.
 - [ ] Loading, empty, error, retry, expired-session, and account-switch behavior.
 - [ ] Mobile navigation, focus, keyboard access, reduced motion, and scroll behavior.
+- [ ] Profile food rules: never use, avoid when you can, where you shop (v0.23.5).
+- [ ] Plan the current week when it is empty; Undo a grocery delete for 5 seconds (v0.23.3).
+- [ ] Account menu with confirmed sign-out; week bar with meals | groceries switch; pinned grocery count bar (v0.23.4).
+- [ ] Quick-login lockout: a `forget: true` answer drops the remembered account and shows sign-in (v0.23.5).
+- [ ] Works under the production CSP in `vercel.json` (v0.23.5).
 - [ ] New offline behavior as separately agreed below.
 
 Unchecked means not verified in the rebuild; it does not mean missing from the current app.
 
+## December 2026 review carry-overs
+
+Source: [Mealz code and UI/UX review, Dec 2026](https://claude.ai/artifact/CnqKwdGYN2DoRoNPUEyrpX), steps 1–6 shipped as v0.23.2–v0.23.5 on 2026-12-08. Step 7 of that work order is "fold the rest into the rebuild"; this section is that fold. It updates several assumptions recorded in October.
+
+### What changed under the rebuild
+
+| Change in the legacy app or backend | Release | What it means here |
+| --- | --- | --- |
+| Transactional week saves: `mealz_save_week`, `weekly_plans.revision`, save receipts, one active week per household | v0.23.0 | The "pending migration" in the 2026-10-20 log is done. React writes adopt this contract: whole-week saves send `expectedRevision` and a request key; a 409 means reload. |
+| Item-level grocery and feedback changes no longer check the week revision (`20261208150000_item_level_grocery_mutations.sql`) | v0.23.2 | Check-offs and sundry intent are per-item and last-write-wins on the server. The offline queue can replay absolute states without a revision. See D9. |
+| Preview deployments use their own Supabase project (`mealz-v0230-preview`, 3 synthetic users) for every branch | step 4 | D4's "synthetic households on the existing backend" is superseded: previews, this branch included, can no longer reach production data. The Auth Admin provisioning blocker no longer applies; seed the preview project directly. Free plan: it pauses when idle and must be restored before hosted tests. |
+| Back/Forward stay in the app; 16px inputs; one header renderer; keepalive Undo deletes; "plan this week" | v0.23.3 | Already true here by design (HashRouter, `WeekLayout`). Parity checklist gains "plan the current week" and "Undo delete". |
+| Slim top bar with account menu, week bar with a meals \| groceries switch, pinned grocery count bar, plural counts, day-aware dashboard order | v0.23.4 | Use this as the visual baseline for D5 option A. Reuse `shopping.displayLabel` for list labels. |
+| Profile food rules (`never_use`, `avoid`, `stores`), escaped profile text, CSP header, quick-login lockout after 10 wrong codes (`forget: true`) | v0.23.5 | Parity checklist gains the food rules card and the lockout behaviour. The React build must fit the CSP in `vercel.json`: scripts only from the site and the pinned SDK, no inline script, API calls only to the site and `*.supabase.co`. |
+
+### Review findings still open, now rebuild scope
+
+| Finding | Where it lands |
+| --- | --- |
+| 10. No home-screen app or offline mode | D3 (offline reads + queued checks) plus a web manifest and icon in Stage 4. |
+| 16. Recipe ingredient checkboxes are unlabelled; tapping the text does nothing | Already done here: `RecipePage` wraps each ingredient in a `<label>`. |
+| 9 (rest). Every API call re-checks the login with `/auth/v1/user` | Backend follow-up, independent of React: verify the JWT locally (Supabase JWKS / `getClaims`). Measure first. |
+| 19. Feta and pearl onions split across weight and volume | Shared `shopping-logic.js`; fix once and both clients get it. |
+| Code health: patched-on-patched screens, `@ts-nocheck` browser files | Retired by the rebuild itself; do not port the wrappers. |
+| Code health: dead `groceries()`, `syncGrocery()`, duplicate `GROCERY_STAPLES` in `app.js` | Delete at cutover with the legacy app, not before. |
+| Code health: one save bumps `weekly_plans.revision` once per child row | Backend follow-up: bump once per save inside the RPC. Harmless until then. |
+| Code health: Friday prep runs households one by one in a 60 s function | Fine for one household; revisit before inviting a second. |
+
+The October baseline table (v0.22.0, "plan replacement is nontransactional", "boot awaits profile, active plan, prepared ideas, then dashboard") is historical. v0.23.0 made saves transactional and v0.23.2 runs the start-up calls side by side and shows a cached dashboard first.
+
 ## Decision register
 
 ### D1 — React application setup
-Status: accepted by Mike on 2026-10-19 — A (Vite + React + TypeScript). A preview-only branch has a successful deployment; protected hosted inspection remains blocked.
+Status: accepted by Mike on 2026-10-19 — A (Vite + React + TypeScript). A preview-only branch has a successful deployment; project access and initial hosted HTML retrieval succeed. Full protected hosted acceptance remains pending.
 
 | Option | Pros | Cons |
 | --- | --- | --- |
@@ -106,7 +141,7 @@ AI generation, signup, quick-login verification, and membership changes require 
 For B: use absolute desired states rather than replaying toggle commands. Define behavior when two people set the same field differently, a plan has been replaced, an item is deleted, or membership/session validation fails. Pending changes must survive reloads and must never replay under another account. API compatibility and server support must be proven before promising automatic conflict resolution.
 
 ### D4 — Development data
-Status: provisional recommendation; confirm setup during implementation planning.
+Status: accepted by Mike on 2026-10-20 — fixtures followed by dedicated synthetic test households on the existing backend. Setup code is prepared; live provisioning is blocked on locally available Auth Admin credentials.
 
 | Option | Pros | Cons |
 | --- | --- | --- |
@@ -147,6 +182,21 @@ Status: provisional implementation choice for review; seven days, with sign-out 
 
 Offline access is to existing local downloads, not fresh authentication. No server
 read or queued write is authorized by the offline view itself.
+
+### D8 — Bringing this branch up to date
+Status: done by Claude on 2026-12-08 as a pull request into this branch (not a decision Mike needs to make; recorded so the history is clear).
+
+The branch was 37 commits behind `main`. `main` was merged in, with no conflicts outside this plan, whose `main` copy was newer and was kept. The root legacy app, API and migrations on this branch now match production v0.23.5, so React adapters are written against the current contract.
+
+### D9 — Offline shopping conflicts, now that the server is last-write-wins for checks
+Status: accepted by Mike on 2026-12-09 — B (latest tap wins). This replaces D6 (A) for check-offs and sundry intent; the review screen remains for deleted items and replaced weeks. Implemented the same day (see session log).
+
+| Option | Pros | Cons |
+| --- | --- | --- |
+| A. Keep D6 as built: show both versions of a changed item and ask which to keep | Never silently overwrites another person's tap; review screen already built and tested | Needs per-item version checks the server no longer has (a new migration); asks a question in the middle of a shopping trip |
+| B. Match the server: offline check-offs and sundry intent replay as last-write-wins; keep the review screen only for items that were deleted or whose week was replaced | No new backend work; behaves exactly like two phones online today; the review screen still guards real loss | An offline tap made earlier can undo a partner's later tap on the same item |
+
+Recommendation: B. Two people rarely change the same item in opposite directions, the worst case is one item back on the list, and the online app already behaves this way.
 
 ## Investigation and delivery sequence
 
@@ -255,3 +305,92 @@ Existing backend transaction debt and strictness gaps should be tracked separate
 - Validation: strict frontend build/typecheck, nine queue/cache unit tests, and five served-build browser tests pass locally, including both phone review choices and the existing offline/auth flows. Phone layout inspected. No backend, schema, auth configuration, or production deployment changes in this increment.
 - Preview refresh uses the existing preview-only branch and original deployment protection. Existing Vercel connector access is still the hosted acceptance dependency; no unchanged access probes or protection changes were made.
 - Next: implement atomic server-side write preconditions and multi-tab queue coordination, connect review actions to persistent live replay in an isolated test household, and complete hosted acceptance once Vercel access is restored.
+
+### 2026-10-20 — Vercel unblock guidance
+- Mike asked what is needed to unblock Vercel. Fresh project inspection still returns 403 forbidden for team fumpster-dire / project mealz; the connected identity returns no visible teams.
+- This confirms missing access in the current connection, without establishing whether its cause is the signed-in account, the integration's team/project selection, or revoked membership. No account or deployment settings were changed.
+- Next user action: verify the Mealz-owning Vercel account can open the team/project in the dashboard, then manage/re-authorize the Vercel connection for that team and project. Reconnecting without correcting scope is not a verified fix. Keep deployment protection enabled; no API token needs to be pasted into chat.
+- Once updated, verify project inspection and protected-preview access before resuming hosted acceptance. Documentation-only update; no application tests needed.
+
+### 2026-10-20 — Access retry after connection changes
+- Mike requested another check. Project inspection still returns 403 forbidden for fumpster-dire / mealz; team listing still returns no teams. Access is not restored, and hosted preview acceptance remains blocked.
+- Prior local CLI inspection found no authenticated fallback. No unchanged retries or deployment protection changes were made.
+- Next diagnostic: establish whether Mike can open the owning team's project dashboard in his browser; this separates Vercel account/team access from the ChatGPT connection's authorization.
+
+### 2026-10-20 — Browser dashboard access confirmed
+- Mike supplied a screenshot showing the Mealz dashboard under FumpsterDire at vercel.com/fumpster-dire/mealz. His browser account can access the intended project; the screenshot also shows production Ready and the React preview branch listed.
+- The connector's earlier 403/no-teams result therefore differs from his browser access. This narrows the issue to the connection's identity/authorization or connector behavior; the precise cause remains unproven.
+- Next: inspect the Integrations entry visible in the dashboard sidebar to establish whether the connection has a manageable installation. Avoid repeating reconnect instructions without new evidence. Screenshot is not hosted React acceptance.
+
+### 2026-10-20 — Connection identity confirmed; no installed integrations
+- Mike reports the Vercel Integrations page has no installed integrations. The earlier integration-permissions path was conditional and does not provide a fix for this connection; do not ask him to install an unrelated integration.
+- A new authenticated-user diagnostic succeeds: username mikayyy, defaultTeamId team_5eaTwY5ccwceeD1SCyLvpHaO, matching the intended project team. Earlier team listing was empty and scoped project inspection returned 403. Wrong account is less likely; limited authorization or connector behavior remains unresolved.
+- No verified automatic repair or authorization-management tool is available. Next inspect the ChatGPT Vercel connection details/authorization screen before prescribing further changes. Alternative: user-approved browser fallback for preview acceptance while connector access is investigated. Do not repeatedly reconnect without new evidence.
+
+### 2026-10-20 — ChatGPT plugin screen inspected
+- Mike supplied the ChatGPT Vercel plugin overview screenshot. It shows Manage, Try in chat, and an Apps section with Vercel, but no account authorization details or team selection.
+- Next visible navigation: open Manage and inspect its available connection options. No new API probes, permission changes, or reconnects were made.
+
+### 2026-10-20 — Connected account settings inspected
+- Screenshots show the expected connected email, OAuth authorization, and ChatGPT permission set to Allow low-risk. They do not show Vercel team grants. The permission control governs ChatGPT action approvals and is not evidence of Vercel API team access.
+- The visible account row has an ellipsis menu; inspect its available account-management actions before prescribing another reconnect. No permission or skill-toggle changes are needed based on these screenshots.
+
+### 2026-10-20 — Account reconnect action located
+- Mike reports the connected-account menu offers Rename, Reconnect, and Disconnect. Reconnect is the available account-specific authorization action.
+- Next: use Reconnect, inspect the Vercel authorization flow for a team/project selector, and authorize FumpsterDire / mealz if offered. If no selector appears, record that rather than assuming scope was corrected. Reconnect is a diagnostic attempt, not a verified fix; recheck project access after completion.
+
+### 2026-10-20 — Vercel connection restored
+- After Mike completed the account-specific Reconnect action, project inspection succeeds for fumpster-dire / mealz. The production deployment reports READY.
+- Authenticated fetch of https://mealz-git-preview-react-rebuild-fumpster-dire.vercel.app/ succeeds with HTTP 200 and the expected mealz React preview HTML, including built JS/CSS asset references. Deployment protection remains enabled.
+- The connector-access blocker is resolved. This verifies hosted shell retrieval, not rendered UI, live Supabase authentication, household isolation, or offline replay acceptance. Next resume hosted acceptance and isolated test-household setup before enabling connected shopping writes.
+
+### 2026-10-20 — Hosted acceptance preparation and access review
+- Mike authorized continuing verification. Inspected deployment dpl_6CvAQsLuwBNa1CqeRGCqG7KgQuqy: READY, preview/react-rebuild at e93c305c7aad6c2aa67e52815c9e4085165b1197, matching the conflict-review increment. Confirmed preview-only React build/output configuration in GitHub and no preview cron entry.
+- Environment metadata confirms SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, and SUPABASE_SECRET_KEY entries targeted to Preview; no branch-specific entries were returned for preview/react-rebuild. Values were not decrypted or shown. This establishes presence, not database identity or correctness.
+- Automatic approval review rejected creation of a preview share link, and then rejected the authenticated-fetch tool because it also creates/reuses an authentication-bypass link. Reason: testing authorization did not explicitly authorize temporary share access to the protected deployment. No alternate bypass, protection change, or repeat attempt followed. Project access itself remains restored.
+- Concrete requested access: a temporary link for this React preview only, used privately for verification; a newly created link expires in 23 hours according to the tool. Existing valid reused links can have a different expiration. Possession of the link grants deployment access, so it must not be published. Await explicit approval before using these tools again.
+- Source review identifies a test candidate: frontend/src/data/api.ts uses credentials:omit for same-origin API fetches. That may omit the deployment-protection cookie even after the document opens; reproduce before changing it.
+- Acceptance sequence after access: render phone week/meals/recipe/groceries and conflict examples; inspect browser errors and asset/service-worker requests; GET public auth config and establish backend project identity; verify application-auth 401 for protected APIs; select an isolated backend/test household before credentials or writes; then verify live sign-in, household/week reads, and offline/sign-out boundaries.
+- Options: approve private temporary preview access (enables automated hosted checks, but anyone holding the link can access the deployment) or use manual signed-in browser checks (avoids creating a share link, but requires Mike to run/relay acceptance observations). Recommend the temporary preview link with explicit approval. No app, schema, environment, or deployment protection settings were changed, and no new application tests ran this turn.
+
+### 2026-10-20 — Automated acceptance and protected API fix
+- Mike explicitly authorized temporary preview access and automated testing. Reused an existing private preview link; it was not published in documentation or the final response. Deployment protection remains enabled.
+- Hosted browser: saved-week → meals → recipe → groceries rendered; recipe wording and consolidated cucumber quantity matched; check-offs and rice purchase intent/purchased state survived reload. Both conflict-review choices produced the expected explicit outcome. These hosted checks used the cloud browser's normal viewport; phone sizing and network-loss simulation were checked locally.
+- Found a real hosted connection failure: Open my household returned Failed to fetch. frontend/src/data/api.ts omitted cookies. Changed API fetches to credentials:same-origin so deployment-protection cookies accompany same-origin requests; Bearer-token application auth remains in place. Added a cookie-required API fixture to the existing connected browser test. The test fails with the old omit behavior and passes with the fix.
+- Validation: strict TypeScript/Vite build, nine unit tests, and all five served-build browser tests at 390×844 pass using Chromium 153 from a temporary npm-installed test runtime. Coverage includes offline reload/edits, read-only mocked household loading, new-tab offline reads, cross-tab sign-out clearing, and conflict choices. Standard Playwright browser download returned an invalid archive; no repository dependency was changed for the runtime workaround. This does not prove live Supabase/RLS acceptance.
+- Saved fix to draft PR #23, feature commit e4b07aa9190a56b28635588603cd6951189db8f1. Refreshed only preview/react-rebuild at abd9d57923367d436ee38cd934a60f6ce87ed186; Vercel deployment dpl_9pc77JK9ej2G8iaQLfWF4YwtG3Gh is READY. Hosted browser confirmed the new JS asset index-Bh7Wjhn8.js and successful sign-in initialization without the prior fetch error. Latest commit workflow query returned no runs; do not describe GitHub CI as green.
+- Auth config endpoint returns HTTP 200 with enabled=true and production project zyqlarqlzmmcitgiqyqm. Protected household and weeks APIs return HTTP 401 without Mealz authentication. No passwords were entered, no household records were read, and no live grocery writes were enabled.
+- Existing separate Supabase project mealz-v0230-preview (haqifhywyswptyykncnm) remains INACTIVE; it belongs to PR #22 acceptance work. No backend, database, paid resource, environment settings, or production app code was changed.
+- D4 implementation decision now needs resolution: A) dedicated synthetic accounts/test households in the existing backend — quickest and retains infrastructure, but shares production infrastructure and requires household isolation checks; B) reuse the separate preview backend — stronger environment isolation, but requires restoring it, checking PR #22 schema compatibility, and branch-scoped Vercel configuration. Recommendation for this personal project: A for bounded read-only acceptance and later deliberately scoped shopping tests; B before broader backend experiments. Neither is implied to be fully isolated merely by a separate frontend URL.
+- Next: resolve D4 setup, provision synthetic test data in the chosen environment, then exercise real sign-in/household/week responses and two-household isolation. Keep connected shopping read-only until atomic server preconditions and multi-tab queue coordination are implemented and verified.
+
+### 2026-10-20 — Test-household approval and pending migration investigation
+- Mike approved dedicated synthetic test households on the existing backend and asked whether earlier Supabase migration work must be resolved first. D4 is accepted; no further approval is needed for that data strategy.
+- Reviewed open draft PR #22 at 2b3cbde141e8943248d338582d6fc7764fbaa0b3, release-v0.23.0-handoff.md, local-supabase.md, preview-cost-policy.md, and transactional migration 20261006015243_transactional_week_saves.sql. This is backend transactional-save/revision/idempotency work, separate from the React rewrite.
+- Its separate free Supabase preview haqifhywyswptyykncnm remains INACTIVE. Release records explain that it was paused at the end of a bounded temporary test session, not during a partially applied production migration. Hosted signup/login/save/grocery acceptance remained open. Do not resume it automatically or treat its local prototype baseline as a production migration.
+- Read-only production schema checks confirm all ten current public tables have RLS enabled. weekly_plans.revision, transactional save/mutation RPCs, receipts table, and unique active-household-week index are absent. Only two historical migrations appear in the hosted ledger despite later schema features being present; do not rerun historical backfills or insert invented migration history.
+- Conclusion: no migration is needed to continue React UI/read-only household acceptance on today's schema. Before new live-save/offline replay work, coordinate the backend contract and PR #22 rollout. The migration's unique index is incompatible with the old create-before-delete save path; SQL alone would break replacement saves. A coordinated write pause, code/database switch, old-tab reload, and post-switch validation are required for production release.
+- Recommended order: continue React reads/UI and synthetic fixtures in parallel; finish PR #22's isolated hosted acceptance before production backend rollout; then adapt React writes to that accepted contract. Alternative: implement a smaller guard on the existing backend, with less immediate scope but duplicated concurrency work and more integration risk. No production migration, merge, write pause, or preview restore occurred.
+- Prepared scripts/setup-react-test-households.mjs and docs/react-test-households.md on the React implementation branch: explicit dry-run default, fixed approved project, explicit existing-backend acknowledgment, synthetic Auth metadata/email guards, private checkpoints, two households/three users, complete sample weeks, and actual user-token Auth/RLS read checks. This uses the supported Auth Admin API and no email or AI calls; it never inserts password records directly into auth.users.
+- Provisioning blocker: the connected Vercel sensitive secret entry returns metadata without a decryptable value; Supabase exposes no Auth Admin account-creation tool/server key; no server key exists in the workspace environment. A one-time local run with the existing server secret and publishable key supplied privately in environment variables is needed. Do not paste keys into chat or command arguments.
+- Validation completed: Node syntax check, credential-free dry run, ignored private-state path, and guard rejection for missing acknowledgment, wrong project URL, or absent credentials. No live fixtures were created and no real household records were modified. Live script/Auth/RLS/hosted acceptance remains pending, not passed.
+
+### 2026-12-08 — December review folded in (Claude)
+- Context: a code and UI/UX review of `main` (86acd9c) produced a seven-step work order. Mike approved it; steps 1–6 shipped as v0.23.2–v0.23.5 on 2026-12-08 (PRs #27–#30). Step 7 is this update.
+- Merged `main` into this branch (D8). The only conflict was this plan; `main`'s copy carried the later October log entries and was kept, then extended.
+- Added "December 2026 review carry-overs": what changed under the rebuild, and which findings are now rebuild scope. Parity checklist gains five v0.23.3–v0.23.5 items.
+- D4 is superseded in practice: every preview, this branch included, now uses the separate `mealz-v0230-preview` project. The October Auth Admin blocker no longer applies.
+- Opened D9: with item-level checks now last-write-wins on the server, recommend replaying offline check-offs the same way and keeping the review screen for deleted items and replaced weeks.
+- Merge fallout fixed: `WeeklyPlan.revision` is now required by the shared types, so `parsePlan` reads it, and the connected-test fixture sends it as the real API does.
+- Validation: root 216 unit and 32 browser tests, root typecheck, frontend strict build, 9 frontend unit tests and 5 served-build browser tests pass (Chromium from `/opt/pw-browsers`). No backend, schema or production change in this update.
+- Next: Mike chooses D9. Then connect the grocery screen's writes to the item-level API (`PATCH /api/plan`) behind the queue, seeded and tested against the preview project, and label the recipe checkboxes (finding 16).
+
+### 2026-12-09 — D9 accepted; connected grocery writes (Claude)
+- Mike chose D9 B: latest tap wins. `flushQueue` no longer pauses on "someone changed this item"; it still pauses for a replaced week or a deleted item, and still refuses to replay under another account or household.
+- `flushQueue` now checks the account once and reads each week once per flush, instead of once per queued tap.
+- `writeGrocery` sends `expectedRevision` from the downloaded week (`SavedWeek.revision`). The server ignores it for check-offs since v0.23.2 but still requires a positive number.
+- `MealzProvider`: live and downloaded households can now check off items and toggle staples. Every tap is saved to this device first; live mode then sends it. Sends are serialized in the tab and across tabs with a Web Lock where available. Coming back online sends the queue (a downloaded household reconnects first). Signing in again keeps queued taps and shows them on top of the fresh download. A queued tap whose item or week is gone shows the existing review screen.
+- Grocery screen says what is happening: "Changes sync to your household" or "N changes are saved on this phone". The header no longer says "read-only".
+- Validation: frontend strict build, 9 unit tests (a new last-write-wins test replaces the old keep-mine rebase test), 6 served-build browser tests, including a new one: online tap → PATCH with revision 3; offline tap queued; a partner change meanwhile; reconnect → the offline tap wins.
+- Not yet: hosted acceptance against the preview Supabase project with real sign-in (needs the preview project restored and a synthetic household seeded there), and grocery add/edit/delete (D3 option C, not in scope).
+- Next: hosted acceptance on the preview project, then planning/generation parity (Stage 3).

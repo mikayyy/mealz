@@ -8,18 +8,47 @@ Current stack: Vercel, OpenAI Responses API, Supabase, and GitHub.
 
 ## Current release
 
-**v0.22.0** (deployed 2026-09-25) — Grocery sundries.
+**v0.23.5** (release candidate; unreleased) — Your food rules live on the profile, and a few security gaps close.
 
-- Separates recipe-required rice, couscous, oils, salt, pepper, and common spices into a collapsible Sundries section; ordinary pantry purchases remain on the main list.
-- Sundries default to "available at home" (an assumption, not inventory). Mark one "buy" to make it checkable; purchase intent persists within the same week only.
-- Backfills missing generated salt and pepper for existing active saved weeks without replacing plans or restoring deleted groceries.
-- Preserves recipe wording, edits, manual additions, deletion markers, and household isolation.
+- Profile has never use, avoid when you can, and where you shop. Every AI prompt reads them; existing profiles start with the old hardcoded rules, so meals do not change until you edit them.
+- Profile text is escaped, the site sends a Content-Security-Policy, and quick login turns off after 10 wrong codes in a row.
+- Needs migration `20261208190000_profile_food_rules.sql` applied before deploy.
 
-The Supabase migration `migrations/20260924161500_sundry_intent_v0220.sql` was applied and verified with the credentialed live schema gate before deployment. CI, Vercel preview, and authenticated production grocery flows passed. No new Vercel environment variables were required.
+Also live: **v0.23.4** (deployed 2026-12-08) — slim top bar and account menu, week bar with a meals | groceries switch, pinned grocery count bar, day-aware dashboard.
 
-See [CHANGELOG.md](CHANGELOG.md) for the complete version history back to v0.1.0.
+Earlier: **v0.23.3** (deployed 2026-12-08) — Back and Forward stay inside Mealz, no zoom on text fields, reliable Undo deletes, and "plan this week".
+
+Earlier: **v0.23.2** (2026-12-08) two phones can shop one list (migration `20261208150000_item_level_grocery_mutations.sql` applied), and returning visits show the dashboard at once while start-up calls run side by side.
+
+Earlier: **v0.23.1** (2026-12-08) grocery list follows how the household shops; **v0.23.0** (2026-12-08) transactional week saves and bounded generation.
+
+See [CHANGELOG.md](CHANGELOG.md) for the complete version history.
+
+Local acceptance and repeatable verification commands: [v0.23.0 local acceptance](docs/release-v0.23.0-local-acceptance.md).
+
+Full local account and database setup: [Docker/Supabase startup, sign-in and shutdown](docs/local-supabase.md).
+
+Preview deployments use their own Supabase project, never production data: see [Environments](docs/architecture.md#environments).
 
 ## Changelog (recent)
+
+### v0.23.5 — profile food rules and security (release candidate)
+- Never use / avoid / stores on the profile drive every prompt; escaped profile text; CSP header; quick-login lockout after 10 wrong codes.
+
+### v0.23.4 — grocery and dashboard layout (deployed 2026-12-08)
+- Slim top bar and account menu, week bar with a meals | groceries switch, pinned grocery count bar, plural counts, day-aware dashboard order.
+
+### v0.23.3 — phone navigation polish (deployed 2026-12-08)
+- Back/Forward inside the app, 16px inputs, steady grocery header, reliable Undo deletes, plan an empty current week.
+
+### v0.23.2 — shared shopping and faster start (deployed 2026-12-08)
+- Item-level grocery and feedback changes skip the week revision check; cached dashboard and parallel start-up.
+
+### v0.23.1 — grocery list cleanup (deployed 2026-12-08)
+- Recipe-only water, salt and pepper; expanded Sundries; variant, synonym and "or" handling; store-package rounding.
+
+### v0.23.0 — reliable week planning (deployed 2026-12-08)
+- Transactional week saves, revision conflicts, draft retry/recovery and bounded generation.
 
 ### v0.22.0 — grocery sundries (deployed 2026-09-25)
 - Adds weekly purchase intent and an accessible Sundries disclosure with a saved, checkable "buy" state.

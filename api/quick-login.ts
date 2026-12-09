@@ -5,6 +5,8 @@ import {enforceRateLimit} from './_lib/rate-limit.js';
 
 const PIN_RE=/^\d{4}$/;
 const TOKEN_BYTES=32;
+// Ten wrong codes in a row revoke the device (v0.23.5).
+export const MAX_PIN_FAILURES=10;
 const SCRYPT_OPTIONS={N:16384,r:8,p:1,maxmem:64*1024*1024};
 
 const tokenHash=value=>crypto.createHash('sha256').update(String(value||'')).digest('hex');
@@ -54,9 +56,17 @@ export default async function handler(req,res){
       await enforceRateLimit(`quick-login:${hash}`,5,60);
       const rows=await sb(`mealz_trusted_devices?select=id,user_id,email,label,pin_salt,pin_hash&device_token_hash=eq.${enc(hash)}&revoked_at=is.null&limit=1`);
       const device=rows?.[0];
-      if(!device||!pinMatches(pin,device.pin_salt,device.pin_hash))return res.status(401).json({error:'That code did not work.'});
+      // Unknown or revoked token: the remembered device is gone for good, so
+      // the browser should forget it instead of asking for codes forever.
+      if(!device)return res.status(401).json({error:'Quick login is off on this device. Sign in with your email and password.',forget:true});
+      if(!pinMatches(pin,device.pin_salt,device.pin_hash)){
+        const result=await sb('rpc/mealz_record_pin_failure',{method:'POST',body:JSON.stringify({p_device:device.id,p_limit:MAX_PIN_FAILURES})});
+        if(result?.locked)return res.status(423).json({error:`Too many wrong codes. Quick login is now off on this device. Sign in with your email and password, then set a new code.`,forget:true});
+        const remaining=Number(result?.remaining);
+        return res.status(401).json({error:remaining>0&&remaining<=3?`That code did not work. ${remaining} ${remaining===1?'try':'tries'} left before quick login turns off.`:'That code did not work.',remaining:Number.isFinite(remaining)?remaining:null});
+      }
       const tokenHashValue=await adminGenerateLogin(device.email);
-      await sb(`mealz_trusted_devices?id=eq.${enc(device.id)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({last_used_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
+      await sb(`mealz_trusted_devices?id=eq.${enc(device.id)}`,{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify({failed_pin_attempts:0,last_used_at:new Date().toISOString(),updated_at:new Date().toISOString()})});
       return res.status(200).json({ok:true,tokenHash:tokenHashValue,label:device.label,email:device.email});
     }
 

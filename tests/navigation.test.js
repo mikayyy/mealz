@@ -24,18 +24,19 @@ test('dashboard actions use one delegated handler that survives child rerenders'
 });
 
 test('all durable sub-screens have a route back toward Weeks',()=>{
-  assert.match(weeks,/profile=function\(\)\{baseProfileView\(\);addProfileBack\(\)\}/);
-  assert.match(weeks,/ideaPicker=function\(\)\{baseIdeaPicker\(\);addWeekContext\(\)\}/);
-  assert.match(weeks,/meals=function\(\)\{activeSwapEpoch=null;baseMealsView\(\);addWeekContext\(\)\}/);
-  assert.match(weeks,/groceries=function\(\)\{activeSwapEpoch=null;baseGroceriesView\(\);addWeekContext\(\)\}/);
+  assert.match(weeks,/profile=function\(\)\{cancelGeneration\(\);baseProfileView\(\);addProfileBack\(\)\}/);
+  assert.match(weeks,/ideaPicker=function\(\)\{cancelGeneration\(\);baseIdeaPicker\(\);addWeekContext\(\)\}/);
+  assert.match(weeks,/meals=function\(\)\{cancelGeneration\(\);activeSwapEpoch=null;baseMealsView\(\);addWeekContext\(\)\}/);
+  assert.match(weeks,/groceries=function\(\)\{cancelGeneration\(\);activeSwapEpoch=null;baseGroceriesView\(\);addWeekContext\(\)\}/);
   assert.match(weeks,/recipe=function\(id\).*addWeekContext\(\)/);
 });
 
-test('meals and groceries expose reciprocal week-preserving switches',()=>{
-  assert.match(navigationPolish,/label:'groceries'.*action:\(\)=>groceries\(\)/s);
-  assert.match(navigationPolish,/label:'meals'.*action:\(\)=>meals\(\)/s);
-  assert.match(navigationPolish,/weekParts\('meals'\)/);
-  assert.match(navigationPolish,/weekParts\('groceries'\)/);
+test('meals and groceries share one week bar with a reciprocal switch',()=>{
+  assert.match(navigationPolish,/for\(const name of \['meals','groceries'\]\)/);
+  assert.match(navigationPolish,/name==='meals'\?meals\(\):groceries\(\)/);
+  assert.match(navigationPolish,/installWeekBar\('meals'\)/);
+  assert.match(navigationPolish,/installWeekBar\('groceries'\)/);
+  assert.match(navigationPolish,/groceries:\(\)=>installWeekBar\('groceries'\)/,'grocery re-renders keep the same bar');
 });
 
 test('recipe screen relies on interactive hierarchy instead of a redundant back button',()=>{

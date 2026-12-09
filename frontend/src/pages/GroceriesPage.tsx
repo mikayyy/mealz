@@ -4,10 +4,19 @@ import type { SavedWeek } from "../data/demo";
 import { useMealz } from "../data/MealzProvider";
 import { shopping } from "../domain/legacy";
 import { ingredientLabel } from "../domain/format";
+import { ConflictReview } from "../components/ConflictReview";
 
 export function GroceriesPage() {
   const week = useOutletContext<SavedWeek>();
-  const { setGrocery, readOnly } = useMealz();
+  const {
+    setGrocery,
+    readOnly,
+    mode,
+    pendingCount,
+    review,
+    snapshot,
+    resolveReview,
+  } = useMealz();
   const sundries = week.groceries.filter((item) =>
     shopping.isSundry(item.name),
   );
@@ -54,10 +63,21 @@ export function GroceriesPage() {
           {purchased} of {active.length} picked up
         </p>
       </div>
-      <p className="demo-note">
+      {review && snapshot ? (
+        <ConflictReview
+          snapshot={snapshot}
+          review={review}
+          onChoose={resolveReview}
+        />
+      ) : null}
+      <p className="demo-note" aria-live="polite">
         {readOnly
-          ? "Shopping changes are available in the current Mealz app. This preview is read-only."
-          : "Changes save on this device, including when you’re offline. Sample data never syncs to your household."}
+          ? "Sign in to change this list."
+          : mode === "demo"
+            ? "Changes save on this device, including when you’re offline. Sample data never syncs to your household."
+            : pendingCount
+              ? `${pendingCount} ${pendingCount === 1 ? "change is" : "changes are"} saved on this phone and will sync when you’re back online.`
+              : "Changes sync to your household. Offline taps wait on this phone; the latest tap wins."}
       </p>
       {sundries.length ? (
         <details className="card sundries">

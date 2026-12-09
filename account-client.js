@@ -7,13 +7,26 @@
   async function householdRequest(body){
     return apiJson('/api/household',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);
   }
+  // One menu button keeps the top bar slim. Sign out asks first because it is
+  // one tap away from every screen.
   function accountControls(){
     let nav=document.querySelector('#accountControls');
     if(!nav){nav=document.createElement('div');nav.id='accountControls';nav.className='account-controls';document.querySelector('.topbar').appendChild(nav)}
-    nav.innerHTML='<button class="secondary" id="accountSettings">account</button><button class="secondary" id="signOut">sign out</button>';
-    nav.querySelector('#accountSettings').onclick=()=>home?.linked?settings():chooseHousehold();
+    nav.innerHTML='<button class="account-menu-button" id="accountMenuButton" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="accountMenu" aria-label="menu: account and sign out"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div class="account-menu" id="accountMenu" hidden><p class="account-menu-who" id="accountMenuWho"></p><button type="button" id="accountSettings">account</button><button type="button" id="signOut">sign out…</button></div>';
+    const toggle=nav.querySelector('#accountMenuButton'),menu=nav.querySelector('#accountMenu');
+    const setOpen=open=>{menu.hidden=!open;toggle.setAttribute('aria-expanded',String(open));if(open){const who=[MealzAuth.user?.email,home?.household?.name].filter(Boolean).join(' · ');nav.querySelector('#accountMenuWho').textContent=who?`signed in as ${who}`:''}};
+    toggle.onclick=event=>{event.stopPropagation();setOpen(menu.hidden)};
+    nav.closeMenu=()=>setOpen(false);
+    if(!document.documentElement.dataset.accountMenuWired){
+      document.documentElement.dataset.accountMenuWired='true';
+      document.addEventListener('click',event=>{const open=document.querySelector('#accountControls');if(open&&!open.contains(event.target))open.closeMenu?.()});
+      document.addEventListener('keydown',event=>{const open=document.querySelector('#accountControls');if(event.key==='Escape'&&open&&!open.querySelector('#accountMenu').hidden){open.closeMenu();open.querySelector('#accountMenuButton').focus()}});
+    }
+    nav.querySelector('#accountSettings').onclick=()=>{setOpen(false);home?.linked?settings():chooseHousehold()};
     nav.querySelector('#signOut').onclick=async()=>{
-      const button=nav.querySelector('#signOut');button.disabled=true;
+      const button=nav.querySelector('#signOut');
+      if(!confirm('Sign out of mealz on this device?'))return;
+      button.disabled=true;
       try{await MealzAuth.signOut()}catch(error){button.disabled=false;status(error.message);alert('Could not sign out. Please check your connection and try again.')}
     };
   }
@@ -54,17 +67,61 @@
       catch(error){status(error.message)}finally{event.target.disabled=false}
     });
   }
-  async function start(){
-    app.innerHTML='<h1>opening your household…</h1><p role="status">loading your preferences and meals.</p>';
-    home=await householdRequest();
-    if(!home.linked){chooseHousehold();return}
+  // The last confirmed household is remembered per user so a returning visit can
+  // draw its cached dashboard at once while the server confirms everything.
+  const homeKey=()=>`mealz:${MealzAuth.user.id}:last-home`;
+  function cachedHome(){
+    try{const value=JSON.parse(localStorage.getItem(homeKey())||'null');return value?.linked&&value.household?.id?value:null}catch{return null}
+  }
+  function rememberHome(value){try{if(value?.linked)localStorage.setItem(homeKey(),JSON.stringify(value));else localStorage.removeItem(homeKey())}catch{}}
+  function openScope(value){
     // Fresh state is hydrated from this household only. Never import prototype
     // localStorage data into a new account or upload it during onboarding.
-    storageKey=`mealz:${MealzAuth.user.id}:${home.household.id}`;
+    storageKey=`mealz:${MealzAuth.user.id}:${value.household.id}`;
     localStorage.removeItem('mealz');
     s=structuredClone(DEFAULT_STATE);weeklyDraft={days:[],useUp:'',notes:''};readyIdeas=null;
+    let cached=null;
+    try{cached=JSON.parse(localStorage.getItem(storageKey)||'null')}catch{}
+    // Restore only pending drafts and display caches for this user/household.
+    // Saved cloud data still hydrates normally; cached data never uploads itself.
+    if(cached?.pendingPlanSave?.scope===storageKey)s.pendingPlanSave=cached.pendingPlanSave;
+    if(cached?.conflictedDraft?.scope===storageKey)s.conflictedDraft=cached.conflictedDraft;
+    if(cached?.dashboardCache?.weeks)s.dashboardCache=cached.dashboardCache;
     weeksOverview=null;weekCache.clear();cancelTransientNavigation();
-    await boot();
+    return cached;
+  }
+  function showCachedDashboard(cached){
+    if(!cached?.dashboardCache?.weeks)return false;
+    const p=cached.dashboardCache.profile||{};
+    if(Number.isFinite(p.adults))s.adults=p.adults;
+    if(Number.isFinite(p.children))s.children=p.children;
+    if(Array.isArray(p.dietTags))s.dietTags=p.dietTags;
+    if(Array.isArray(p.eq))s.eq=p.eq;
+    for(const k of ['neverUse','avoid','stores'])if(Array.isArray(p[k]))s[k]=p[k];
+    s.size=householdTotal();
+    weeksOverview=cached.dashboardCache.weeks;
+    dashboard();
+    return true;
+  }
+  async function start(){
+    const remembered=cachedHome();
+    let shown=false;
+    if(remembered)shown=showCachedDashboard(openScope(remembered));
+    if(!shown)app.innerHTML='<h1>opening your household…</h1><p role="status">loading your preferences and meals.</p>';
+    // With a remembered household, the data calls run alongside the household
+    // check. Each API call still verifies membership on the server.
+    const early=remembered?boot({keepNavigation:true}).then(()=>null,error=>error):null;
+    home=await householdRequest();
+    if(!home.linked){rememberHome(null);await early;storageKey=null;s=structuredClone(DEFAULT_STATE);weeksOverview=null;weekCache.clear();chooseHousehold();return}
+    if(remembered&&remembered.household.id===home.household.id){
+      rememberHome(home);
+      const error=await early;if(error)throw error;
+    }else{
+      if(remembered){rememberHome(home);location.reload();return}
+      openScope(home);
+      await boot();
+      rememberHome(home);
+    }
     if(home.needsProfile)profile();
   }
   MealzAuth.ready.then(async()=>{

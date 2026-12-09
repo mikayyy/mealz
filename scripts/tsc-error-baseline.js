@@ -12,6 +12,7 @@ const browserFiles = [
   'auth-client.js',
   'client-foundation.js',
   'grocery-order.js',
+  'history-nav.js',
   'navigation-polish.js',
   'weeks.js'
 ];

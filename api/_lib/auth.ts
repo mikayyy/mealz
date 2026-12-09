@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {abortable,requestTimeout} from './deadline.js';
 const PUBLIC_KEY=()=>process.env.SUPABASE_PUBLISHABLE_KEY||process.env.SUPABASE_ANON_KEY||'';
 
 export class AuthError extends Error{
@@ -13,29 +15,51 @@ export function bearerToken(req: any){
   return match?.[1]?.trim()||'';
 }
 
-export async function requireUser(req: any){
+export async function requireUser(req: any,{signal}: {signal?: AbortSignal}={}){
   if(!authConfigured()){
     throw new AuthError('Authentication is not configured.',503);
   }
   const token=bearerToken(req);
   if(!token)throw new AuthError();
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),8000);
+  const key=createHash('sha256').update(token).digest('hex');
+  const known=verifiedTokens.get(key);
+  if(known&&known.until>Date.now())return {...known.user,token};
+  const timeout=requestTimeout(8000,signal);
   try{
-    const response=await fetch(`${process.env.SUPABASE_URL}/auth/v1/user`,{
-      signal:controller.signal,
+    timeout.signal.throwIfAborted();
+    const response=await abortable(fetch(`${process.env.SUPABASE_URL}/auth/v1/user`,{
+      signal:timeout.signal,
       headers:{apikey:PUBLIC_KEY(),Authorization:`Bearer ${token}`}
-    });
+    }),timeout.signal);
     if(!response.ok)throw new AuthError('Your session has expired. Please sign in again.',401);
-    const user=await response.json();
+    const user=await abortable(response.json(),timeout.signal);
     if(!user?.id)throw new AuthError();
+    rememberVerified(key,token,{id:user.id,email:user.email||null,mode:'authenticated'});
     return {id:user.id,email:user.email||null,token,mode:'authenticated'};
   }catch(error){
+    if(signal?.aborted)throw signal.reason;
     if(error instanceof AuthError)throw error;
     if(error?.name==='AbortError')throw new AuthError('Authentication check timed out. Please try again.',503);
     throw new AuthError('Could not verify your session. Please try again.',503);
-  }finally{clearTimeout(timer)}
+  }finally{timeout.dispose()}
 }
+
+// A warm function instance remembers a verified token briefly, so a page that
+// opens with several API calls checks the session with Supabase once instead of
+// once per call. Every database query still runs with the user's own token, so
+// row-level security keeps enforcing expiry and access on its own.
+const VERIFIED_TTL_MS=60_000;
+const verifiedTokens=new Map<string,{until:number;user:{id:string;email:string|null;mode:string}}>();
+function tokenExpiry(token: string){
+  try{const exp=JSON.parse(Buffer.from(token.split('.')[1]||'','base64url').toString('utf8'))?.exp;return Number.isFinite(exp)?exp*1000:0}catch{return 0}
+}
+function rememberVerified(key: string,token: string,user: {id:string;email:string|null;mode:string}){
+  const until=Math.min(Date.now()+VERIFIED_TTL_MS,tokenExpiry(token)||0);
+  if(until<=Date.now())return;
+  if(verifiedTokens.size>=500)verifiedTokens.delete(verifiedTokens.keys().next().value!);
+  verifiedTokens.set(key,{until,user});
+}
+export function forgetVerifiedTokens(){verifiedTokens.clear()}
 
 export function respondAuthError(res: any, error: any){
   if(!(error instanceof AuthError))return false;

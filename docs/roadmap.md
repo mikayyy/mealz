@@ -1,36 +1,56 @@
 # Mealz roadmap
 
-**Last updated:** 2026-10-19
+**Last updated:** 2026-12-08
 
 This roadmap records recent releases and later product directions. Release
 numbers are proposed sequencing, not deployment promises.
 
 ## Current baseline
 
-The production baseline is v0.22.0. It includes household accounts, week-first
-planning, AI-generated meals and recipes, editable consolidated grocery lists,
-grocery normalization, legacy grocery repair, and weekly sundry purchase intent.
+The production baseline is v0.23.1. It includes household accounts, week-first
+planning, AI-generated meals and recipes, transactional week saves with conflict
+detection, bounded generation, editable consolidated grocery lists, weekly
+sundry purchase intent, and shopping-habit grocery rules.
 
-## Recent release
+## Recent releases
+
+### v0.23.1 — grocery list cleanup (deployed 2026-12-08)
+
+The grocery list now follows how the household shops rather than the recipe
+engine's wording: water, salt and pepper stay on recipes, staples live in
+Sundries, variants and synonyms merge, and amounts roll up into store packages.
+See [grocery list rules](grocery-list-rules.md).
+
+### v0.23.0 — reliable week planning (deployed 2026-12-08)
+
+Households can build or rebuild a week without losing their saved plan or
+silently overwriting another member's changes. Saves are transactional with
+revision conflicts and safe retries; generation is bounded to a 50-second
+budget. See the [release plan](release-v0.23.0-plan.md) and
+[handoff](release-v0.23.0-handoff.md).
 
 ### v0.22.0 — grocery sundries (deployed 2026-09-25)
 
-Added a collapsible Sundries section above the ordinary grocery list for
-recipe-required staples such as rice, couscous, cooking oils, salt, pepper, and
-common spices.
+Added the collapsible Sundries section with weekly purchase intent. See the
+[sundries plan](sundries-section-plan.md).
 
-Key outcomes:
+## Proposed next release
 
-- Show required staples without placing them in the default checkable list.
-- Let a household member mark a sundry as needed for that week.
-- Make an active sundry highlighted, labelled, and checkable.
-- Preserve purchase intent across reload and same-week plan rebuilds.
-- Keep intent isolated by week and household.
-- Preserve recipe-specific ingredient wording and existing grocery
-  consolidation.
+### v0.24.0 — a week of recipes that shop well together (proposed)
 
-See [Grocery sundries section plan](sundries-section-plan.md) for the complete
-implementation, data model, tests, release sequence, and acceptance criteria.
+Outcome: recipes in a week agree on ingredient forms before the grocery list
+has to reconcile them.
+
+- Today each recipe is generated in its own parallel request with no knowledge
+  of the week's other recipes, so one dinner asks for reduced-fat coconut milk
+  and another for full-fat.
+- Give every recipe request the same household "how we shop" guide: one plain
+  store name per ingredient, no "or" choices or commas, store package units,
+  and the household's standing picks (full-fat coconut milk, soy sauce over
+  tamari).
+- Keep the grocery rules as the safety net, and read the guide from the same
+  preference list so one edit changes both.
+- Measure: rerun the saved-week audit and count rows the rules had to merge.
 
 ## React + TypeScript rebuild investigation
 
@@ -52,9 +72,11 @@ No release date is promised.
 
 These items are intentionally unsequenced:
 
-- **Household-customizable sundries:** allow each household to add or remove
-  items from its usual-staples catalog after the fixed v0.22.0 catalog has been
-  evaluated.
+- **Household shopping preferences:** let a household edit its Sundries
+  catalog, standing picks and store packages, and learn from renamed grocery
+  rows.
+- **Grocery amounts by weight vs volume:** merge rows such as feta in ounces
+  and cups that still appear twice.
 - **Admin dashboard:** owner-only operational visibility into signups, account
   status, debugging, AI delivery, and support diagnostics.
 - **Operational hardening:** continue improving data integrity, deployment

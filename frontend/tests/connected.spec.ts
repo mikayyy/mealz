@@ -47,7 +47,7 @@ const grocery = {
   updated_at: "2026-10-01",
 };
 
-test("authenticated reads, offline reload, read-only controls, and sign-out cache isolation", async ({
+test("authenticated reads, offline reload, and sign-out cache isolation", async ({
   page,
   context,
 }) => {
@@ -55,19 +55,28 @@ test("authenticated reads, offline reload, read-only controls, and sign-out cach
   let current = "";
   // Model a protected preview: its APIs require the deployment access cookie
   // even before a Mealz user has signed in.
-  await context.addCookies([{
-    name: "preview-access",
-    value: "synthetic-test-access",
-    url: "http://127.0.0.1:4173",
-    httpOnly: true,
-    sameSite: "Lax",
-  }]);
+  await context.addCookies([
+    {
+      name: "preview-access",
+      value: "synthetic-test-access",
+      url: "http://127.0.0.1:4173",
+      httpOnly: true,
+      sameSite: "Lax",
+    },
+  ]);
   await page.route("**/api/**", async (route) => {
     const request = route.request(),
       url = new URL(request.url());
     if (request.method() !== "GET") mutations.push(request.method());
-    if (!request.headers().cookie?.includes("preview-access=synthetic-test-access"))
-      return route.fulfill({ status: 401, json: { error: "Preview access required" } });
+    if (
+      !request
+        .headers()
+        .cookie?.includes("preview-access=synthetic-test-access")
+    )
+      return route.fulfill({
+        status: 401,
+        json: { error: "Preview access required" },
+      });
     if (url.pathname === "/api/auth-config")
       return route.fulfill({
         json: {
@@ -122,6 +131,7 @@ test("authenticated reads, offline reload, read-only controls, and sign-out cach
             status: "active",
             created_at: "2026-10-01",
             updated_at: "2026-10-01",
+            revision: 3,
           },
           meals: [meal],
           groceryItems: [grocery],
@@ -163,12 +173,12 @@ test("authenticated reads, offline reload, read-only controls, and sign-out cach
     .fill("synthetic-test-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
-    page.getByText("Isolated test household · read-only preview"),
+    page.getByText("Isolated test household · preview"),
   ).toBeVisible();
   await page.getByRole("link", { name: "Groceries", exact: true }).click();
   await expect(
     page.getByRole("checkbox", { name: "1 whole cucumber", exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
@@ -177,25 +187,29 @@ test("authenticated reads, offline reload, read-only controls, and sign-out cach
     .getByRole("button", { name: "Open remembered or downloaded household" })
     .click();
   await expect(
-    page.getByText("Isolated test household · read-only preview"),
+    page.getByText("Isolated test household · preview"),
   ).toBeVisible();
   await context.setOffline(true);
   await page.reload();
   await page
     .getByRole("button", { name: "Open remembered or downloaded household" })
     .click();
-  await expect(
-    page.getByText("Downloaded household · read-only preview"),
-  ).toBeVisible();
+  await expect(page.getByText("Downloaded household · preview")).toBeVisible();
   await expect(
     page.getByRole("checkbox", { name: "1 whole cucumber", exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   const reopened = await context.newPage();
   await reopened.goto(`/#/weeks/${current}/groceries`);
-  await reopened.getByRole("button", { name: "Open remembered or downloaded household" }).click();
-  await expect(reopened.getByText("Downloaded household · read-only preview")).toBeVisible();
+  await reopened
+    .getByRole("button", { name: "Open remembered or downloaded household" })
+    .click();
+  await expect(
+    reopened.getByText("Downloaded household · preview"),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
-  await expect(reopened.getByRole("heading", { name: "Open your household" })).toBeVisible();
+  await expect(
+    reopened.getByRole("heading", { name: "Open your household" }),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Open your household" }),
   ).toBeVisible();

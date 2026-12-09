@@ -230,24 +230,35 @@ export function resolveShoppingConflict(
 export interface QueueTransport {
   verify: () => Promise<Scope>;
   read: (weekStart: string) => Promise<SavedWeek | null>;
-  write: (request: GroceryStateRequest) => Promise<GroceryItem>;
+  write: (
+    request: GroceryStateRequest,
+    week: SavedWeek,
+  ) => Promise<GroceryItem>;
 }
-// A conservative queue core. Callers must serialize flushes and persist each ack.
-// Replaced/deleted/changed rows pause replay instead of silently overwriting them.
+// Queue core. Callers must serialize flushes and persist each ack.
+// D9 (accepted 2026-12-09): check-offs and sundry intent are last-write-wins,
+// like two phones online. A queued tap replays even if someone else changed
+// the same item meanwhile. Replaced weeks and deleted rows still pause replay
+// for review, because there the tap has no target left.
 export async function flushQueue(
   snapshot: Snapshot,
   transport: QueueTransport,
   checkpoint: (value: Snapshot) => void,
 ): Promise<Snapshot> {
   let current = snapshot;
+  if (!current.pending.length) return current;
+  // One scope check and one read per week per flush, not per queued tap.
+  if (!sameScope(await transport.verify(), current.scope))
+    throw new QueueConflict(
+      "The account or household changed. Sign in again before syncing.",
+    );
+  const reads = new Map<string, SavedWeek | null>();
   while (current.pending.length) {
     const operation = current.pending[0];
     if (!operation) break;
-    if (!sameScope(await transport.verify(), current.scope))
-      throw new QueueConflict(
-        "The account or household changed. Sign in again before syncing.",
-      );
-    const fresh = await transport.read(operation.weekStart);
+    if (!reads.has(operation.weekStart))
+      reads.set(operation.weekStart, await transport.read(operation.weekStart));
+    const fresh = reads.get(operation.weekStart) ?? null;
     const item = fresh?.groceries.find(
       (i) => i.id === operation.request.itemId && !i.deleted,
     );
@@ -268,16 +279,15 @@ export async function flushQueue(
         ? item.checked === operation.request.checked
         : item.needed_this_week === operation.request.needed &&
           (operation.request.needed || !item.checked);
-    if (!targetMatches && item.updated_at !== operation.baseUpdatedAt)
-      throw new QueueConflict(
-        "Someone changed this item. Review both versions before syncing.",
-        { reason: "item_changed", operation, latestWeek: fresh },
-      );
     const result = targetMatches
       ? item
-      : await transport.write(operation.request);
+      : await transport.write(operation.request, fresh);
     if (result.id !== item.id || result.weekly_plan_id !== fresh.id)
       throw new QueueConflict("The saved item identity changed.");
+    reads.set(operation.weekStart, {
+      ...fresh,
+      groceries: fresh.groceries.map((i) => (i.id === item.id ? result : i)),
+    });
     current = {
       ...current,
       pending: current.pending
