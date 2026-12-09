@@ -97,6 +97,7 @@
     if(Number.isFinite(p.children))s.children=p.children;
     if(Array.isArray(p.dietTags))s.dietTags=p.dietTags;
     if(Array.isArray(p.eq))s.eq=p.eq;
+    for(const k of ['neverUse','avoid','stores'])if(Array.isArray(p[k]))s[k]=p[k];
     s.size=householdTotal();
     weeksOverview=cached.dashboardCache.weeks;
     dashboard();

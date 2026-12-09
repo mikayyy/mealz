@@ -56,9 +56,10 @@
   /**
    * @param {unknown} text
    * @param {Array<import('./types.js').DietPreference | string> | null | undefined} dietTags
+   * @param {{neverUse?: string[], avoid?: string[]}} [rules] the profile's food rules (v0.23.5)
    * @returns {import('./types.js').Conflict[]}
    */
-  function householdUseUpConflicts(text,dietTags){
+  function householdUseUpConflicts(text,dietTags,rules={}){
     const value=String(text||'').toLowerCase(),conflicts=[];
     if(!value.trim())return conflicts;
     for(const preference of dietTags||[]){
@@ -66,6 +67,11 @@
         const matches=rule.terms.filter(term=>hasTerm(value,term));
         if(matches.length)conflicts.push({preference,label:rule.label,matches:[...new Set(matches)]});
       }
+    }
+    for(const [key,preference] of [['neverUse','your never-use list'],['avoid','your avoid list']]){
+      const list=Array.isArray(rules?.[key])?rules[key]:[];
+      const matches=list.filter(term=>typeof term==='string'&&term.trim()&&hasTerm(value,term.trim().toLowerCase()));
+      if(matches.length)conflicts.push({preference,label:preference,matches:[...new Set(matches)]});
     }
     return conflicts;
   }

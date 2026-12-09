@@ -6,7 +6,22 @@ branch on `https://github.com/mikayyy/mealz`.
 
 ---
 
-## v0.23.4 — release candidate (unreleased)
+## v0.23.5 — release candidate (unreleased)
+
+Your food rules live on the profile, and a few security gaps close.
+
+- Profile gets a "food rules" card: never use, avoid when you can, and where you shop (first choice first). Every idea, recipe, swap and the Friday prep read these instead of the rules that were hardcoded in the prompts.
+- The migration prefills every existing profile with exactly the old rules (never use beef or pork, avoid mushrooms, Trader Joe's then Wegmans), and the prompt text they produce is word-for-word what it was, so meals do not change until you edit the rules.
+- An empty list means "none". A browser still running the old app sends no rules, and the server then keeps what is stored instead of wiping it.
+- The "ingredients to use up" warning also flags anything on your never-use or avoid list.
+- Profile text is escaped wherever it is shown (review finding 17).
+- A Content-Security-Policy header (scripts only from Mealz and the pinned Supabase SDK; network only to Mealz and Supabase; no framing) plus nosniff, referrer and permissions headers.
+- Quick login turns off on a device after 10 wrong codes in a row; the last three tries say how many are left, a correct code resets the count, and a locked or unknown device is forgotten in the browser so you sign in with email and password (review finding 18).
+- Migration `20261208190000_profile_food_rules.sql` (columns, backfill, `mealz_record_pin_failure`). Apply it before deploying this version.
+
+---
+
+## v0.23.4 — 2026-12-08 · `a49e7ec`
 
 The grocery list gets the top of the screen.
 
