@@ -381,5 +381,6 @@ Existing backend transaction debt and strictness gaps should be tracked separate
 - Added "December 2026 review carry-overs": what changed under the rebuild, and which findings are now rebuild scope. Parity checklist gains five v0.23.3–v0.23.5 items.
 - D4 is superseded in practice: every preview, this branch included, now uses the separate `mealz-v0230-preview` project. The October Auth Admin blocker no longer applies.
 - Opened D9: with item-level checks now last-write-wins on the server, recommend replaying offline check-offs the same way and keeping the review screen for deleted items and replaced weeks.
-- Validation: the merged branch passes the root unit, browser and type checks and the frontend build. No backend, schema or production change in this update.
+- Merge fallout fixed: `WeeklyPlan.revision` is now required by the shared types, so `parsePlan` reads it, and the connected-test fixture sends it as the real API does.
+- Validation: root 216 unit and 32 browser tests, root typecheck, frontend strict build, 9 frontend unit tests and 5 served-build browser tests pass (Chromium from `/opt/pw-browsers`). No backend, schema or production change in this update.
 - Next: Mike chooses D9. Then connect the grocery screen's writes to the item-level API (`PATCH /api/plan`) behind the queue, seeded and tested against the preview project, and label the recipe checkboxes (finding 16).
