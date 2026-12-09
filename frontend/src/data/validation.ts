@@ -127,6 +127,8 @@ export function parsePlan(value: unknown): PlanResponse {
     status: text(p.status),
     created_at: text(p.created_at),
     updated_at: text(p.updated_at),
+    // v0.23.0: whole-week saves send this back as expectedRevision.
+    revision: num(p.revision),
   };
   if (groceryItems.some((item) => item.weekly_plan_id !== plan.id))
     throw new Error("Grocery data belongs to another plan.");
