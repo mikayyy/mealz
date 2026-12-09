@@ -6,6 +6,89 @@ branch on `https://github.com/mikayyy/mealz`.
 
 ---
 
+## v0.23.5 — release candidate (unreleased)
+
+Your food rules live on the profile, and a few security gaps close.
+
+- Profile gets a "food rules" card: never use, avoid when you can, and where you shop (first choice first). Every idea, recipe, swap and the Friday prep read these instead of the rules that were hardcoded in the prompts.
+- The migration prefills every existing profile with exactly the old rules (never use beef or pork, avoid mushrooms, Trader Joe's then Wegmans), and the prompt text they produce is word-for-word what it was, so meals do not change until you edit the rules.
+- An empty list means "none". A browser still running the old app sends no rules, and the server then keeps what is stored instead of wiping it.
+- The "ingredients to use up" warning also flags anything on your never-use or avoid list.
+- Profile text is escaped wherever it is shown (review finding 17).
+- A Content-Security-Policy header (scripts only from Mealz and the pinned Supabase SDK; network only to Mealz and Supabase; no framing) plus nosniff, referrer and permissions headers.
+- Quick login turns off on a device after 10 wrong codes in a row; the last three tries say how many are left, a correct code resets the count, and a locked or unknown device is forgotten in the browser so you sign in with email and password (review finding 18).
+- Migration `20261208190000_profile_food_rules.sql` (columns, backfill, `mealz_record_pin_failure`). Apply it before deploying this version.
+
+---
+
+## v0.23.4 — 2026-12-08 · `a49e7ec`
+
+The grocery list gets the top of the screen.
+
+- A slim top bar: the wordmark and one menu button. Account and sign out live in the menu, and sign out asks first. The tagline shows only on wider screens.
+- Meals and groceries share one week bar: back to weeks, the week's dates, and a meals | groceries switch. It replaces the big "grocery list" heading, the breadcrumbs and the "meals" button.
+- The grocery count, edit and + add sit in one bar that stays pinned to the top while you scroll.
+- No "saved." bar on any screen; sync state appears only when something is wrong.
+- On an iPhone 13 the first grocery item moves from 469 pt to about 227 pt down the screen.
+- Unit-less counts read as plurals on the list ("3 lemons", "2 avocados"); recipes keep their wording.
+- Dashboard: this week comes first Monday to Thursday, next week first Friday to Sunday. Each card names its week once ("this week · Dec 7–13"), lists dinners by day, and makes groceries the main button. Profile is one row under the weeks.
+- "make again" is a star toggle; once pressed it reads "on the make-again list" instead of "made again".
+- Breadcrumb links on other screens are 44 pt tall.
+
+---
+
+## v0.23.3 — 2026-12-08 · `32d29a1`
+
+Mealz behaves like a phone app.
+
+- The phone's Back and Forward gestures move between Mealz screens (weeks, meals, recipe, groceries, profile, planning) instead of leaving the app. Going back into another week reloads that week.
+- Text fields are 16px, so iOS no longer zooms in when you tap one.
+- The grocery screen keeps its breadcrumbs after a tap instead of switching to an older header.
+- A delete waiting behind Undo is sent when the screen changes or the app is hidden (iOS often skips `pagehide`), uses `keepalive`, and is sent for its own week even if another week is now open. Deleted rows no longer come back from the in-session week cache.
+- An empty current week shows "plan this week"; the planning screen names the week it is planning, and prepared ideas are offered only for the week they were made for.
+- Preview deployments now use their own Supabase project (`mealz-v0230-preview`) for every branch, never the production database. No app code change; see "Environments" in `docs/architecture.md`.
+
+---
+
+## v0.23.2 — 2026-12-08 · `ccc4cff`
+
+Two phones can shop one list, and Mealz opens faster.
+
+- Grocery changes and "make again" are item-level: they no longer need the week's exact revision, so a partner checking items off (or a stale second tab) no longer blocks your taps. Each change still bumps the revision, so a whole-week save from an older snapshot is still refused. Migration: `migrations/20261208150000_item_level_grocery_mutations.sql`.
+- A returning visit draws the last dashboard from this device at once, then refreshes it. Start-up calls (household, profile, latest week, ready ideas, weeks) now run side by side and are applied in the original order; opening a screen while they load is never undone.
+- The API remembers a verified session token for up to 60 seconds (never past its expiry) on a warm instance, so a page that opens with several calls checks the session with Supabase once.
+
+---
+
+## v0.23.1 — 2026-12-08 · `4561ec7`
+
+Grocery list follows how the household shops.
+
+- Keeps water, ice, and salt and pepper in any form on recipes only; already-saved rows are hidden without a rebuild.
+- Expands Sundries with baking staples, butter, soy sauce, rice vinegar, sesame oil, maple syrup, cooking spray, and more spices and herbs, matched however they are worded.
+- Merges recipe variants (fat, sodium, size, cooked/canned/frozen) and synonyms, reads past modifier-only commas, and picks one option from "X or Y" (never water).
+- Rolls amounts into store packages (cans by size, broth cartons, spinach bags, herb and green-onion bunches, cabbage and lettuce heads, ginger pieces), rounds whole items up, folds lemon/lime juice into fruit.
+- Adds tests built from real saved recipe wording. Rules: `docs/grocery-list-rules.md`.
+- Grocery screen (`86acd9c`): tap a row to check it off, an "edit list" mode with delete inside each item's form and a 5-second Undo, and a collapsed "staples this week" section whose "+ add" moves a staple into its aisle with a staple tag (replaces the "available at home"/"buy" toggle).
+
+---
+
+## v0.23.0 — 2026-12-08 · `a80c936`
+
+- Shares read-only schema probes between runtime readiness and the live migration gate, including tables without an `id` column.
+- Saves complete weeks through a user-scoped database transaction with a household/week lock, revision conflicts, stable plan/grocery IDs, and idempotent retries. Failed recipe, grocery, or cache-cleanup writes roll back together.
+- Applies the same revision boundary to grocery changes and meal feedback, retaining manual purchases, edits, deletion markers, checks, and sundry intent.
+- Keeps pending drafts across reloads; retries saving existing recipes and offers load/review recovery when another member changes the week.
+- Adds executable save failure/recovery tests and runtime readiness tests against metadata from the full migrated local database, plus a scheduled-preparation route regression.
+- Bounds all on-demand generation routes to one 50-second request budget including authentication, database work, retries and response assembly. Retries one classified transient failure only when sufficient time remains and honors upstream retry delays.
+- Validates bounded generation inputs and complete recipe batches, retains the saved week on failure, cancels generation on navigation, and ignores late account/week results before saving or repainting.
+- Adds request correlation and stage/retry timing without logging household text, credentials or provider error messages.
+- Rejects duplicate normalized meal keys before saving, preventing ambiguous recipe feedback.
+
+The v0.23.0 migration was applied in production before this code deployed.
+
+---
+
 ## v0.22.0 — 2026-09-25 · `00bf47e`
 
 Grocery sundries and weekly purchase intent.

@@ -42,6 +42,9 @@ interface Window {
     categoryRank: (category: unknown) => number;
     normalizeUnit: (unit: unknown) => string;
     cleanGroceryName: (name: unknown) => string;
+    shoppingName: (name: unknown) => string;
+    isRecipeOnly: (name: unknown) => boolean;
+    isSundry: (name: unknown) => boolean;
     grocerySourceKey: (item: { name?: string; unit?: string; category?: string; source_key?: string }) => string;
     consolidateGroceries: (meals: Array<{ ingredients?: Array<{ name?: string; quantity?: unknown; unit?: string; category?: string; optional?: boolean }> }> | null | undefined) => Array<{ name: string; quantity: number | null; unit: string | null; category: string; source_key: string }>;
     reconcileGroceries: (

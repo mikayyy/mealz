@@ -17,7 +17,7 @@
     if(!input)return;
     const section=input.closest('.section');
     if(!section)return;
-    const conflicts=logic.householdUseUpConflicts(input.value,s.dietTags||[]);
+    const conflicts=logic.householdUseUpConflicts(input.value,s.dietTags||[],{neverUse:s.neverUse,avoid:s.avoid});
     const existing=section.querySelector('#constraintWarning');
     if(!conflicts.length){existing?.remove();return}
     const markup=conflictMarkup(conflicts);

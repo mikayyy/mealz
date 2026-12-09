@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {requireUser} from '../api/_lib/auth.js';
+import {requireUser,forgetVerifiedTokens} from '../api/_lib/auth.js';
 import {dataDb} from '../api/_lib/supabase.js';
 import {enforceRateLimit} from '../api/_lib/rate-limit.js';
 import household,{normalizeCode} from '../api/household.js';
@@ -66,4 +66,21 @@ test('code normalization and recipe fan-out are bounded',()=>{
   assert.equal(validCookingDays(['Monday','Monday']),false);
   assert.equal(validCookingDays(Array(1000).fill('Monday')),false);
   assert.equal(validCookingDays(['not-a-day']),false);
+});
+test('a verified session token is checked with Supabase once per minute, never past its expiry',async t=>{
+  env(t);forgetVerifiedTokens();t.after(forgetVerifiedTokens);
+  const jwt=exp=>`h.${Buffer.from(JSON.stringify({sub:'u',exp})).toString('base64url')}.s`;
+  let checks=0;
+  t.mock.method(globalThis,'fetch',async url=>{assert.ok(String(url).endsWith('/auth/v1/user'));checks++;return json({id:'u',email:'u@test'})});
+  const live=jwt(Math.floor(Date.now()/1000)+3600);
+  const first=await requireUser({headers:{authorization:`Bearer ${live}`}});
+  const second=await requireUser({headers:{authorization:`Bearer ${live}`}});
+  assert.equal(checks,1);assert.equal(second.id,'u');assert.equal(second.token,live);assert.deepEqual(first,second);
+  const expired=jwt(Math.floor(Date.now()/1000)-5);
+  await requireUser({headers:{authorization:`Bearer ${expired}`}});await requireUser({headers:{authorization:`Bearer ${expired}`}});
+  assert.equal(checks,3,'an expired token is never served from memory');
+  t.mock.method(globalThis,'fetch',async()=>new Response('{}',{status:401}));
+  const other=jwt(Math.floor(Date.now()/1000)+3600).replace('.s','.t');
+  await assert.rejects(requireUser({headers:{authorization:`Bearer ${other}`}}),{status:401});
+  await assert.rejects(requireUser({headers:{authorization:`Bearer ${other}`}}),{status:401},'failed checks are not remembered');
 });

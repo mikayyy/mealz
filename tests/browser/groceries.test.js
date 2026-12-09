@@ -9,17 +9,19 @@ const sdk=`window.supabase={createClient:()=>{return {auth:{
   async signOut(){return {error:null}}
 }};}};`;
 
-test('saved grocery list supports toggle, add, edit, and delete without changing recipes',async()=>{
+test('saved grocery list supports tap-to-check, edit mode with undo, and staples without changing recipes',async()=>{
   const browser=await chromium.launch({headless:true,...(process.env.MEALZ_CHROME_PATH?{executablePath:process.env.MEALZ_CHROME_PATH}:{})});
   const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage();
   page.setDefaultTimeout(5000);
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   const weekStart='2026-09-21';let plan={id:'plan-1',week_start:weekStart,cooking_days:['Monday'],use_up:null,notes:null};
-  const meals=[{id:'meal-1',day:'Monday',title:'Tomato pasta',description:'A fast pasta.',servings:4,total_minutes:20,difficulty:'Easy',tags:[],kid_note:null,ingredients:[{name:'Diced tomatoes',quantity:2,unit:'cans',category:'Pantry',optional:false},{name:'Long-grain white rice',quantity:1,unit:'cup',category:'Pantry',optional:false},{name:'Kosher salt',quantity:1,unit:'tsp',category:'Pantry',optional:false}],steps:['Cook the pasta.']}];
+  const meals=[{id:'meal-1',day:'Monday',title:'Tomato pasta',description:'A fast pasta.',servings:4,total_minutes:20,difficulty:'Easy',tags:[],kid_note:null,ingredients:[{name:'Diced tomatoes',quantity:2,unit:'cans',category:'Pantry',optional:false},{name:'Long-grain white rice',quantity:1,unit:'cup',category:'Pantry',optional:false},{name:'Kosher salt',quantity:1,unit:'tsp',category:'Pantry',optional:false},{name:'Extra-virgin olive oil',quantity:2,unit:'tbsp',category:'Pantry',optional:false},{name:'Water',quantity:4,unit:'cups',category:'Other',optional:false}],steps:['Cook the pasta.']}];
   let groceries=[
     {id:'g-1',weekly_plan_id:plan.id,name:'tomato',quantity:2,unit:'cans',category:'Pantry',checked:false,needed_this_week:false,source:'generated',source_key:'tomato::cans',user_modified:false,deleted:false},
     {id:'g-rice',weekly_plan_id:plan.id,name:'long-grain white rice',quantity:1,unit:'cup',category:'Pantry',checked:false,needed_this_week:false,source:'generated',source_key:'long-grain white rice::volume',user_modified:false,deleted:false},
-    {id:'g-salt',weekly_plan_id:plan.id,name:'kosher salt',quantity:1,unit:'tsp',category:'Pantry',checked:false,needed_this_week:false,source:'generated',source_key:'kosher salt::volume',user_modified:false,deleted:false}
+    {id:'g-salt',weekly_plan_id:plan.id,name:'kosher salt',quantity:1,unit:'tsp',category:'Pantry',checked:false,needed_this_week:false,source:'generated',source_key:'kosher salt::volume',user_modified:false,deleted:false},
+    {id:'g-oil',weekly_plan_id:plan.id,name:'extra-virgin olive oil',quantity:2,unit:'tbsp',category:'Pantry',checked:false,needed_this_week:false,source:'generated',source_key:'extra-virgin olive oil::volume',user_modified:false,deleted:false},
+    {id:'g-water',weekly_plan_id:plan.id,name:'water',quantity:1,unit:'quart',category:'Other',checked:false,needed_this_week:false,source:'generated',source_key:'water::quart',user_modified:false,deleted:false}
   ];
   let failNeeded=false;
   const requests=[];
@@ -61,42 +63,50 @@ test('saved grocery list supports toggle, add, edit, and delete without changing
     return route.fulfill({contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html',body:readFileSync(new URL('../../'+file,import.meta.url))});
   });
   try{
-    await page.goto('http://mealz.test');
+    await page.goto('https://mealz.test');
     try{await page.locator('[data-week-action="edit-profile"]').waitFor()}
     catch(error){throw new Error(`mealz did not boot: ${JSON.stringify({errors,body:await page.locator('body').innerText(),html:await page.locator('#app').innerHTML()})}`,{cause:error})}
     await page.evaluate(()=>view('groceries'));
     await page.getByText('2 cans tomato',{exact:true}).waitFor();
-    const disclosure=page.locator('.grocery-sundries');
-    assert.equal(await disclosure.evaluate(el=>el instanceof HTMLDetailsElement&&el.open),false);
-    assert.match(await disclosure.locator('summary').innerText(),/2 used this week · 0 to buy/);
-    assert.equal(await page.locator('.category').first().evaluate(el=>el.classList.contains('grocery-sundries')),true);
-    await disclosure.locator('summary').click();
-    const rice=page.locator('.grocery-item').filter({hasText:'long-grain white rice'});
-    assert.equal(await rice.locator('input[type=checkbox]').count(),0);
-    assert.equal(await rice.locator('[data-grocery-action="set-needed"]').getAttribute('aria-pressed'),'false');
+    assert.equal(await page.locator('.grocery-row [data-grocery-action="delete"], .grocery-text-button').count(),0,'no edit or delete links repeat on every row');
+    const staples=page.locator('.grocery-staples'),staplesToggle=staples.locator('[data-grocery-action="toggle-staples"]');
+    assert.equal(await staplesToggle.getAttribute('aria-expanded'),'false');
+    assert.match(await staplesToggle.innerText(),/2 used in recipes/);
+    assert.equal(await page.locator('.grocery-row').filter({hasText:/kosher salt|water|rice|olive oil/i}).count(),0,'water and salt stay recipe-only; staples stay off the list');
+    assert.equal(await page.locator('.category').last().evaluate(el=>el.classList.contains('grocery-staples')),true,'staples sit at the bottom');
+    await staplesToggle.click();
+    const riceStaple=staples.locator('.grocery-staple').filter({hasText:'long-grain white rice'});
     failNeeded=true;
-    await rice.locator('[data-grocery-action="set-needed"]').click();
+    await riceStaple.locator('[data-grocery-action="add-staple"]').click();
     await page.getByText('Temporary sync failure').waitFor();
-    assert.equal(await rice.locator('input[type=checkbox]').count(),0);
-    await rice.locator('[data-grocery-action="set-needed"]').click();
-    await rice.locator('input[type=checkbox]').waitFor();
-    assert.equal(await rice.locator('[data-grocery-action="set-needed"]').getAttribute('aria-pressed'),'true');
-    assert.match(await disclosure.locator('summary').innerText(),/2 used this week · 1 to buy/);
-    await rice.locator('input[type=checkbox]').check();
-    await page.waitForFunction(()=>document.querySelector('.grocery-sundries summary')?.textContent?.includes('0 to buy'));
-    await rice.locator('[data-grocery-action="set-needed"]').click();
-    await page.waitForFunction(()=>document.querySelector('.grocery-item [data-grocery-action="set-needed"]')?.getAttribute('aria-pressed')==='false');
+    assert.equal(await page.locator('.grocery-row').filter({hasText:'long-grain white rice'}).count(),0);
+    await riceStaple.locator('[data-grocery-action="add-staple"]').click();
+    const rice=page.locator('.grocery-row').filter({hasText:'long-grain white rice'});
+    await rice.waitFor();
+    assert.equal(await rice.locator('.grocery-tag').innerText(),'staple');
+    assert.match(await staplesToggle.innerText(),/1 used in recipes/);
+    await rice.click();
+    await page.waitForFunction(()=>[...document.querySelectorAll('.grocery-row')].some(el=>el.textContent.includes('rice')&&el.getAttribute('aria-checked')==='true'));
+    assert.equal(groceries.find(item=>item.id==='g-rice').checked,true);
+    await page.locator('[data-grocery-action="edit-mode"]').click();
+    await rice.click();
+    await page.locator('.grocery-edit-form [data-grocery-action="delete"]',{hasText:'back to staples'}).click();
+    await page.locator('.grocery-toast').filter({hasText:'moved back to staples'}).waitFor();
+    await page.waitForFunction(()=>![...document.querySelectorAll('.grocery-row')].some(el=>el.textContent.includes('rice')));
+    assert.equal(groceries.find(item=>item.id==='g-rice').needed_this_week,false);
     assert.equal(groceries.find(item=>item.id==='g-rice').checked,false);
-    await rice.locator('[data-grocery-action="set-needed"]').click();
-    await rice.locator('input[type=checkbox]').waitFor();
+    await page.locator('.grocery-toast [data-grocery-action="undo"]').click();
+    await rice.waitFor();
+    assert.equal(groceries.find(item=>item.id==='g-rice').needed_this_week,true);
     await page.reload();
     await page.locator('[data-week-action="edit-profile"]').waitFor();
     await page.evaluate(()=>view('groceries'));
-    assert.equal(await page.locator('.grocery-sundries').evaluate(el=>el instanceof HTMLDetailsElement&&el.open),true);
-    assert.equal(await rice.locator('[data-grocery-action="set-needed"]').getAttribute('aria-pressed'),'true');
-    await page.getByRole('checkbox',{name:'purchased tomato'}).check();
+    await rice.waitFor();
+    assert.equal(await page.locator('.grocery-staples [data-grocery-action="toggle-staples"]').getAttribute('aria-expanded'),'false');
+    await page.getByRole('checkbox',{name:'2 cans tomato'}).click();
     assert.equal(requests.at(-1).body.itemId,'g-1');
-    await page.getByRole('button',{name:'edit tomato'}).click();
+    await page.locator('[data-grocery-action="edit-mode"]').click();
+    await page.getByRole('button',{name:'edit 2 cans tomato'}).click();
     await page.locator('.grocery-edit-form input[name="name"]').fill('tomatoes for salsa');
     await page.locator('.grocery-edit-form button[type="submit"]').click();
     await page.getByText('2 cans tomatoes for salsa',{exact:true}).waitFor();
@@ -110,18 +120,29 @@ test('saved grocery list supports toggle, add, edit, and delete without changing
     await page.locator('[data-grocery-action="show-add"]').click();
     await page.locator('.grocery-add-form input[name="name"]').fill('cumin');
     await page.locator('.grocery-add-form button[type="submit"]').click();
-    assert.equal(await page.locator('.grocery-sundries .grocery-item').filter({hasText:'cumin'}).locator('[data-grocery-action="set-needed"]').getAttribute('aria-pressed'),'true');
-    page.once('dialog',dialog=>dialog.accept());
-    await page.locator('.grocery-item').filter({hasText:'sparkling water'}).locator('[data-grocery-action="delete"]').click();
-    await page.getByText('2 packs sparkling water',{exact:true}).waitFor({state:'detached'});
+    await page.locator('.grocery-row').filter({hasText:'cumin'}).waitFor();
+    assert.equal(await page.locator('.grocery-row').filter({hasText:'cumin'}).locator('.grocery-tag').count(),1,'a staple added by hand goes straight onto the list');
+    const sparkling=page.locator('.grocery-row').filter({hasText:'sparkling water'});
+    await sparkling.click();
+    await page.locator('.grocery-edit-form [data-grocery-action="delete"]').click();
+    await page.locator('.grocery-toast').filter({hasText:'deleted sparkling water'}).waitFor();
+    assert.equal(await sparkling.count(),0);
+    await page.locator('.grocery-toast [data-grocery-action="undo"]').click();
+    await sparkling.waitFor();
+    assert.equal(requests.some(request=>request.method==='DELETE'),false,'undo means the delete is never sent');
+    await sparkling.click();
+    await page.locator('.grocery-edit-form [data-grocery-action="delete"]').click();
+    await page.locator('.grocery-toast').waitFor();
+    await page.evaluate(()=>view('meals'));
+    await page.waitForTimeout(200);
+    assert.equal(groceries.find(item=>item.name==='sparkling water').deleted,true,'leaving the list sends the waiting delete');
     await page.evaluate(()=>syncPlan('2026-09-21'));
     await page.evaluate(()=>view('groceries'));
-    assert.equal(await rice.locator('[data-grocery-action="set-needed"]').getAttribute('aria-pressed'),'true');
+    await rice.waitFor();
     assert.equal(groceries.find(item=>item.name==='long-grain white rice').needed_this_week,true);
     await page.evaluate(()=>{applyWeekData('2026-09-28',{plan:{id:'another-week',week_start:'2026-09-28',cooking_days:['Monday']},meals:s.meals,groceryItems:[{id:'other-rice',weekly_plan_id:'another-week',name:'long-grain white rice',quantity:1,unit:'cup',category:'Pantry',checked:false,needed_this_week:false,source:'generated',source_key:'long-grain white rice::volume',user_modified:false,deleted:false}]});view('groceries')});
-    assert.equal(await page.locator('.grocery-sundries').evaluate(el=>el instanceof HTMLDetailsElement&&el.open),false);
-    assert.match(await page.locator('.grocery-sundries summary').innerText(),/0 to buy/);
-    assert.equal(await page.locator('.grocery-sundries [data-grocery-action="set-needed"]').getAttribute('aria-pressed'),'false');
+    assert.equal(await page.locator('.grocery-staples [data-grocery-action="toggle-staples"]').getAttribute('aria-expanded'),'false');
+    assert.equal(await page.locator('.grocery-row').filter({hasText:'rice'}).count(),0);
     await page.evaluate(()=>view('meals'));
     await page.locator('.view-recipe').click();
     assert.match(await page.locator('.recipe-list').textContent(),/2 cans Diced tomatoes/);
@@ -174,13 +195,13 @@ test('legacy generated rows repair once and remain consolidated after reload',as
     return route.fulfill({contentType:file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html',body:readFileSync(new URL('../../'+file,import.meta.url))});
   });
   try{
-    await page.goto('http://mealz.test');
+    await page.goto('https://mealz.test');
     await page.locator('[data-week-action="edit-profile"]').waitFor();
     await page.evaluate(()=>view('groceries'));
     await page.getByText('2 whole onion',{exact:true}).waitFor();
     assert.equal(await page.locator('.grocery-item').count(),1);
     assert.equal(repairRequests,1);
-    const stored=JSON.parse(await page.evaluate(()=>localStorage.getItem(Object.keys(localStorage).find(key=>key.startsWith('mealz:shopper@test.com:')))));
+    const stored=JSON.parse(await page.evaluate(()=>localStorage.getItem(storageKey)));
     assert.deepEqual(stored.meals.map(meal=>meal.ingredients[0].name),['Diced onions','sliced onion']);
 
     await page.reload();

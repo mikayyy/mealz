@@ -1,13 +1,13 @@
 import {callOpenAIJson} from './_lib/openai.js';
 import {ideasSchema} from './_lib/schemas.js';
 import {sb,enc,supabaseConfigured,householdSchemaReady} from './_lib/supabase.js';
-import {dietaryInstruction,equipmentInstruction,kidInstruction} from './_lib/profile.js';
+import {dietaryInstruction,equipmentInstruction,kidInstruction,foodRulesInstruction} from './_lib/profile.js';
 import {startTelemetry} from './_lib/telemetry.js';
 
 function nextMonday(){const d=new Date();const day=d.getUTCDay();let add=(8-day)%7;if(add===0)add=7;d.setUTCDate(d.getUTCDate()+add);return d.toISOString().slice(0,10)}
 function ideaCountForDays(n){return n>=5?Math.min(9,n+2):6}
 function scopeClause({householdId}: {householdId: unknown, ownerId?: unknown}){if(!householdId)throw new Error('Household scope is required.');return `&household_id=eq.${enc(householdId)}`}
-function profileFromRow(row){if(!row)return null;return {adults:Number(row.adults||0),children:Number(row.children||0),householdSize:Number(row.household_size||5),dietTags:Array.isArray(row.diet_tags)?row.diet_tags:[],equipment:Array.isArray(row.equipment)?row.equipment:[]}}
+function profileFromRow(row){if(!row)return null;return {adults:Number(row.adults||0),children:Number(row.children||0),householdSize:Number(row.household_size||5),dietTags:Array.isArray(row.diet_tags)?row.diet_tags:[],equipment:Array.isArray(row.equipment)?row.equipment:[],neverUse:row.never_use,avoid:row.avoid,stores:row.stores}}
 
 async function prepareOne({householdId,ownerId=null,profile=null,profileSource='profiles',weekStart,telemetry}){
   const clause=scopeClause({householdId,ownerId});
@@ -30,7 +30,7 @@ async function prepareOne({householdId,ownerId=null,profile=null,profileSource='
   const recent=[],favorites=[];
   for(const x of recentMeals||[]){if(x.title&&!recent.includes(x.title))recent.push(x.title);if(x.title&&Array.isArray(x.tags)&&x.tags.includes('Make again')&&!favorites.includes(x.title))favorites.push(x.title)}
   const dietary=dietaryInstruction(dietTags),equipmentText=equipmentInstruction(equipment),kidContext=kidInstruction(children);
-  const prompt=`You are the proactive meal-idea engine for mealz. Prepare exactly ${ideaCount} distinct, practical dinner ideas for next week. These are lightweight ideas only, not recipes. Household size: ${householdSize} (${adults} adults, ${children} children). ${kidContext} Typical cooking days: ${days.join(', ')}. ${equipmentText} ${dietary} Primary store is Trader Joe's; Wegmans is backup. Unless dietary preferences require otherwise, prefer chicken, turkey, fish, shrimp, tofu, beans, lentils and eggs. Never use beef or pork. Avoid mushrooms when practical. Vary proteins, cuisines and cooking methods. Favor some ingredient overlap without making meals repetitive. Recent meals: ${recent.slice(0,18).join(', ')||'none'}. Avoid direct repeats when practical. Meals marked MAKE AGAIN: ${favorites.slice(0,12).join(', ')||'none yet'}. Treat favorites as strong taste signals and generate related cuisines, flavors, formats, or fresh variations without merely repeating them. Keep descriptions concise and tags useful.`;
+  const prompt=`You are the proactive meal-idea engine for mealz. Prepare exactly ${ideaCount} distinct, practical dinner ideas for next week. These are lightweight ideas only, not recipes. Household size: ${householdSize} (${adults} adults, ${children} children). ${kidContext} Typical cooking days: ${days.join(', ')}. ${equipmentText} ${dietary} ${foodRulesInstruction(profile||{})} Unless dietary preferences require otherwise, prefer chicken, turkey, fish, shrimp, tofu, beans, lentils and eggs. Vary proteins, cuisines and cooking methods. Favor some ingredient overlap without making meals repetitive. Recent meals: ${recent.slice(0,18).join(', ')||'none'}. Avoid direct repeats when practical. Meals marked MAKE AGAIN: ${favorites.slice(0,12).join(', ')||'none yet'}. Treat favorites as strong taste signals and generate related cuisines, flavors, formats, or fresh variations without merely repeating them. Keep descriptions concise and tags useful.`;
   const data=await callOpenAIJson({prompt,schema:ideasSchema(ideaCount),schemaName:'mealz_prepared_ideas',schemaDescription:`Exactly ${ideaCount} lightweight dinner ideas for next week.`,timeoutMs:45000,reasoningEffort:'low',maxOutputTokens:2500,telemetry});
   const ideas=data.ideas;
   await sb(`weekly_plans?week_start=eq.${enc(weekStart)}&status=eq.ideas${clause}`,{method:'DELETE',headers:{Prefer:'return=minimal'}});
@@ -52,7 +52,7 @@ export default async function handler(req,res){
   try{
     const weekStart=nextMonday();
     if(await householdSchemaReady()){
-      const rows=await sb('profiles?select=id,household_id,owner_user_id,adults,children,household_size,diet_tags,equipment&order=created_at.asc');
+      const rows=await sb('profiles?select=id,household_id,owner_user_id,adults,children,household_size,diet_tags,equipment,never_use,avoid,stores&order=created_at.asc');
       const results=[];
       for(const row of rows||[]){if(!row.household_id)continue;const result=await prepareOne({householdId:row.household_id,ownerId:row.owner_user_id||null,profile:profileFromRow(row),profileSource:'profiles',weekStart,telemetry});results.push({householdId:row.household_id,...result})}
       telemetry.finish(200,{week_start:weekStart,households:results.length,prepared_households:results.filter(x=>x.prepared).length,household_scope:true});
