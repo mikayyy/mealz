@@ -105,6 +105,7 @@ export function parseSavedWeek(value: unknown): SavedWeek {
     id: text(v.id),
     weekStart: text(v.weekStart),
     householdSize: num(v.householdSize),
+    ...(typeof v.revision === "number" ? { revision: num(v.revision) } : {}),
     meals: list(v.meals).map(parseMeal),
     groceries: list(v.groceries).map(parseGrocery),
   };

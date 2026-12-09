@@ -47,7 +47,7 @@ const grocery = {
   updated_at: "2026-10-01",
 };
 
-test("authenticated reads, offline reload, read-only controls, and sign-out cache isolation", async ({
+test("authenticated reads, offline reload, and sign-out cache isolation", async ({
   page,
   context,
 }) => {
@@ -173,12 +173,12 @@ test("authenticated reads, offline reload, read-only controls, and sign-out cach
     .fill("synthetic-test-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
-    page.getByText("Isolated test household · read-only preview"),
+    page.getByText("Isolated test household · preview"),
   ).toBeVisible();
   await page.getByRole("link", { name: "Groceries", exact: true }).click();
   await expect(
     page.getByRole("checkbox", { name: "1 whole cucumber", exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
@@ -187,26 +187,24 @@ test("authenticated reads, offline reload, read-only controls, and sign-out cach
     .getByRole("button", { name: "Open remembered or downloaded household" })
     .click();
   await expect(
-    page.getByText("Isolated test household · read-only preview"),
+    page.getByText("Isolated test household · preview"),
   ).toBeVisible();
   await context.setOffline(true);
   await page.reload();
   await page
     .getByRole("button", { name: "Open remembered or downloaded household" })
     .click();
-  await expect(
-    page.getByText("Downloaded household · read-only preview"),
-  ).toBeVisible();
+  await expect(page.getByText("Downloaded household · preview")).toBeVisible();
   await expect(
     page.getByRole("checkbox", { name: "1 whole cucumber", exact: true }),
-  ).toBeDisabled();
+  ).toBeEnabled();
   const reopened = await context.newPage();
   await reopened.goto(`/#/weeks/${current}/groceries`);
   await reopened
     .getByRole("button", { name: "Open remembered or downloaded household" })
     .click();
   await expect(
-    reopened.getByText("Downloaded household · read-only preview"),
+    reopened.getByText("Downloaded household · preview"),
   ).toBeVisible();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(

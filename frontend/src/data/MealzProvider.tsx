@@ -8,14 +8,48 @@ import {
 } from "react";
 import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { createDemoWeeks, type SavedWeek } from "./demo";
-import { authConfig, household, readWeeks } from "./api";
 import {
+  authConfig,
+  household,
+  readWeek,
+  readWeeks,
+  writeGrocery,
+} from "./api";
+import {
+  applyRequest,
   enqueue,
+  flushQueue,
   persist,
+  QueueConflict,
   readSnapshot,
+  resolveShoppingConflict,
+  type Pending,
+  type ShoppingConflict,
   type Snapshot,
   type Scope,
 } from "./offline";
+
+// Show queued taps on top of a freshly downloaded week.
+function overlay(snapshot: Snapshot, pending: Pending[]): Snapshot {
+  let result: Snapshot = { ...snapshot, pending };
+  for (const change of pending)
+    result = {
+      ...result,
+      weeks: result.weeks.map((w) =>
+        w.id !== change.request.planId
+          ? w
+          : {
+              ...w,
+              groceries: w.groceries.map((i) =>
+                i.id !== change.request.itemId
+                  ? i
+                  : applyRequest(i, change.request),
+              ),
+            },
+      ),
+    };
+  return result;
+}
 
 const AUTH_KEY = "mealz-react-preview-auth-v1";
 const CONFIG_KEY = "mealz-react-public-config-v1";
@@ -61,6 +95,12 @@ interface MealzState {
   householdName: string;
   email: string;
   readOnly: boolean;
+  /** Taps saved on this device that the household has not received yet. */
+  pendingCount: number;
+  /** A queued tap whose item or week no longer exists, waiting for a choice. */
+  review: ShoppingConflict | null;
+  snapshot: Snapshot | null;
+  resolveReview: (choice: "keep_mine" | "use_household") => void;
   setGrocery: (
     week: string,
     item: string,
@@ -87,6 +127,10 @@ export function MealzProvider({ children }: { children: ReactNode }) {
     unsubscribe = useRef<(() => void) | null>(null),
     epoch = useRef(0);
   const activeUser = useRef<string | null>(null);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const [review, setReview] = useState<ShoppingConflict | null>(null);
+  const syncing = useRef<Promise<void>>(Promise.resolve());
   function publish(value: Snapshot | null) {
     current.current = value;
     setSnapshot(value);
@@ -95,10 +139,23 @@ export function MealzProvider({ children }: { children: ReactNode }) {
     function storageChanged(event: StorageEvent) {
       const scope = current.current?.scope;
       if (!scope || scope.userId === "sample") return;
-      if (event.key !== AUTH_KEY && event.key !== LAST_SCOPE && event.newValue !== null) return;
-      if (event.key === AUTH_KEY || event.key === LAST_SCOPE || event.key?.startsWith("mealz:react:v1:")) {
-        epoch.current++; activeUser.current = null; publish(null);
-        setHouseholdName(""); setEmail(""); setMode("signin");
+      if (
+        event.key !== AUTH_KEY &&
+        event.key !== LAST_SCOPE &&
+        event.newValue !== null
+      )
+        return;
+      if (
+        event.key === AUTH_KEY ||
+        event.key === LAST_SCOPE ||
+        event.key?.startsWith("mealz:react:v1:")
+      ) {
+        epoch.current++;
+        activeUser.current = null;
+        publish(null);
+        setHouseholdName("");
+        setEmail("");
+        setMode("signin");
       }
     }
     window.addEventListener("storage", storageChanged);
@@ -135,6 +192,93 @@ export function MealzProvider({ children }: { children: ReactNode }) {
     publish(null);
     setHouseholdName("");
     setEmail("");
+  }
+  // Send queued check-offs to the household. Serialized in this tab, and across
+  // tabs with a Web Lock where the browser has one; each tab persists every tap
+  // before publishing it, so storage holds the authoritative queue.
+  function sync() {
+    syncing.current = syncing.current.then(runSync, runSync);
+    return syncing.current;
+  }
+  async function runSync() {
+    const start = current.current;
+    if (
+      modeRef.current !== "live" ||
+      !start?.pending.length ||
+      !navigator.onLine
+    )
+      return;
+    const ticket = epoch.current;
+    const work = async () => {
+      const sdk = client.current;
+      const session = sdk ? (await sdk.auth.getSession()).data.session : null;
+      if (!session) return;
+      const token = session.access_token;
+      let latest = start;
+      try {
+        latest = readSnapshot(localStorage, start.scope) ?? start;
+      } catch {
+        /* Fall back to memory. */
+      }
+      try {
+        await flushQueue(
+          latest,
+          {
+            verify: async () => {
+              const home = await household(token);
+              return {
+                environment: location.origin,
+                userId: session.user.id,
+                householdId: home.household?.id ?? "",
+              };
+            },
+            read: (weekStart) =>
+              readWeek(token, weekStart, latest.scope.householdId),
+            write: (request, week) => writeGrocery(token, request, week),
+          },
+          (value) => {
+            if (ticket !== epoch.current) throw new Error("Account changed.");
+            persist(localStorage, value);
+            publish(value);
+          },
+        );
+        if (ticket === epoch.current) setError("");
+      } catch (cause) {
+        if (ticket !== epoch.current) return;
+        if (cause instanceof QueueConflict && cause.review)
+          setReview(cause.review);
+        else
+          setError(
+            cause instanceof QueueConflict
+              ? cause.message
+              : "Some changes are waiting to sync. They’re saved on this device.",
+          );
+      }
+    };
+    if (navigator.locks)
+      await navigator.locks.request("mealz-react-queue", work);
+    else await work();
+  }
+  useEffect(() => {
+    // Back online: a downloaded (offline) session reconnects first, which
+    // re-reads the household and then sends the queue.
+    const online = () =>
+      void (modeRef.current === "offline" ? connect() : sync());
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  });
+  function resolveReview(choice: "keep_mine" | "use_household") {
+    const snap = current.current;
+    if (!snap || !review) return;
+    try {
+      const next = resolveShoppingConflict(snap, review, choice);
+      persist(localStorage, next);
+      publish(next);
+      setReview(null);
+      void sync();
+    } catch (cause) {
+      setError(message(cause));
+    }
   }
   async function getClient() {
     if (client.current) return client.current;
@@ -254,13 +398,16 @@ export function MealzProvider({ children }: { children: ReactNode }) {
       userId: session.user.id,
       householdId: home.household.id,
     };
-    const next: Snapshot = {
-      version: 1,
-      scope,
-      savedAt: Date.now(),
-      weeks: data,
-      pending: [],
-    };
+    let queued: Pending[] = [];
+    try {
+      queued = readSnapshot(localStorage, scope)?.pending ?? [];
+    } catch {
+      /* No queue to keep. */
+    }
+    const next: Snapshot = overlay(
+      { version: 1, scope, savedAt: Date.now(), weeks: data, pending: [] },
+      queued,
+    );
     try {
       persist(localStorage, next);
       localStorage.setItem(LAST_SCOPE, JSON.stringify(scope));
@@ -272,7 +419,9 @@ export function MealzProvider({ children }: { children: ReactNode }) {
     publish(next);
     setHouseholdName(home.household.name);
     setEmail(session.user.email ?? "");
+    modeRef.current = "live";
     setMode("live");
+    if (queued.length) void sync();
   }
   async function connect() {
     setError("");
@@ -385,16 +534,15 @@ export function MealzProvider({ children }: { children: ReactNode }) {
     item: string,
     changes: { checked?: boolean; needed_this_week?: boolean },
   ) {
-    // Live mode is deliberately read-only until isolated write testing is ready.
-    if (mode !== "demo" || !current.current) return;
+    if (!current.current || !["demo", "live", "offline"].includes(mode)) return;
     try {
-      const next = {
-        ...enqueue(current.current, week, item, changes),
-        pending: [],
-      };
+      const queued = enqueue(current.current, week, item, changes);
+      // Sample data never syncs anywhere.
+      const next = mode === "demo" ? { ...queued, pending: [] } : queued;
       persist(localStorage, next);
       publish(next);
       setError("");
+      if (mode === "live") void sync();
     } catch {
       setError(
         "This change could not be saved on your device. Check browser storage and try again.",
@@ -409,7 +557,11 @@ export function MealzProvider({ children }: { children: ReactNode }) {
         error,
         householdName,
         email,
-        readOnly: mode !== "demo",
+        readOnly: !["demo", "live", "offline"].includes(mode),
+        pendingCount: snapshot?.pending.length ?? 0,
+        review,
+        snapshot,
+        resolveReview,
         setGrocery,
         connect,
         signIn,

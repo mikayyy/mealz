@@ -5,6 +5,8 @@ export interface SavedWeek {
   id: string;
   weekStart: string;
   householdSize: number;
+  /** weekly_plans.revision when read from the server (v0.23.0+). */
+  revision?: number;
   meals: Meal[];
   groceries: GroceryItem[];
 }

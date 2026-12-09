@@ -49,7 +49,7 @@ export function AccountPanel() {
   if (mode === "live" || mode === "offline")
     return (
       <aside className="preview-banner">
-        <strong>{householdName} · read-only preview</strong>
+        <strong>{householdName} · preview</strong>
         <span>
           {email} ·{" "}
           {mode === "offline"

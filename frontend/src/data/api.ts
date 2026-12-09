@@ -76,6 +76,7 @@ export async function readWeek(
     id: result.plan.id,
     weekStart,
     householdSize: result.plan.household_size,
+    revision: result.plan.revision,
     meals: result.meals,
     groceries: result.groceryItems,
   };
@@ -103,11 +104,17 @@ export async function readWeeks(
 export async function writeGrocery(
   token: string,
   operation: GroceryStateRequest,
+  week: SavedWeek,
 ) {
+  // Since v0.23.2 the server ignores the revision for check-offs and sundry
+  // intent (item-level, last-write-wins) but still requires a positive one.
   const value = record(
     await json("/api/plan", token, {
       method: "PATCH",
-      body: JSON.stringify(operation),
+      body: JSON.stringify({
+        ...operation,
+        expectedRevision: week.revision ?? 1,
+      }),
     }),
   );
   return parseGrocery(value.item);

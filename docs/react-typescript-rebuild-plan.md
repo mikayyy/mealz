@@ -1,7 +1,7 @@
 # Mealz React + TypeScript rebuild — living plan
 
 Last updated: 2026-12-08 (America/New_York)
-Status: D1–D4 and D6 accepted. The legacy app moved from v0.22.0 to v0.23.5 while this branch waited (Dec 2026 review, steps 1–6). This branch now merges main, and the December carry-overs and two new decisions (D8, D9) are recorded below. Live writes, queue replay and hosted acceptance remain pending.
+Status: D1–D4, D6 and D9 accepted; connected grocery writes are live in the preview build. The legacy app moved from v0.22.0 to v0.23.5 while this branch waited (Dec 2026 review, steps 1–6). This branch now merges main, and the December carry-overs and two new decisions (D8, D9) are recorded below. Live writes, queue replay and hosted acceptance remain pending.
 Owner: Mike Munoz. Implementation collaborators: Codex (Oct 2026), Claude (Dec 2026).
 Implementation: [draft PR #23](https://github.com/mikayyy/mealz/pull/23), branch feat/react-frontend-foundation.
 
@@ -91,7 +91,7 @@ Source: [Mealz code and UI/UX review, Dec 2026](https://claude.ai/artifact/CnqKw
 | Finding | Where it lands |
 | --- | --- |
 | 10. No home-screen app or offline mode | D3 (offline reads + queued checks) plus a web manifest and icon in Stage 4. |
-| 16. Recipe ingredient checkboxes are unlabelled; tapping the text does nothing | `RecipePage`: each ingredient row is a `<label>`. |
+| 16. Recipe ingredient checkboxes are unlabelled; tapping the text does nothing | Already done here: `RecipePage` wraps each ingredient in a `<label>`. |
 | 9 (rest). Every API call re-checks the login with `/auth/v1/user` | Backend follow-up, independent of React: verify the JWT locally (Supabase JWKS / `getClaims`). Measure first. |
 | 19. Feta and pearl onions split across weight and volume | Shared `shopping-logic.js`; fix once and both clients get it. |
 | Code health: patched-on-patched screens, `@ts-nocheck` browser files | Retired by the rebuild itself; do not port the wrappers. |
@@ -189,7 +189,7 @@ Status: done by Claude on 2026-12-08 as a pull request into this branch (not a d
 The branch was 37 commits behind `main`. `main` was merged in, with no conflicts outside this plan, whose `main` copy was newer and was kept. The root legacy app, API and migrations on this branch now match production v0.23.5, so React adapters are written against the current contract.
 
 ### D9 — Offline shopping conflicts, now that the server is last-write-wins for checks
-Status: open — recommendation B; needs Mike's choice. D6 (A) was accepted in October, when the server demanded an exact week revision for every check.
+Status: accepted by Mike on 2026-12-09 — B (latest tap wins). This replaces D6 (A) for check-offs and sundry intent; the review screen remains for deleted items and replaced weeks. Implemented the same day (see session log).
 
 | Option | Pros | Cons |
 | --- | --- | --- |
@@ -384,3 +384,13 @@ Existing backend transaction debt and strictness gaps should be tracked separate
 - Merge fallout fixed: `WeeklyPlan.revision` is now required by the shared types, so `parsePlan` reads it, and the connected-test fixture sends it as the real API does.
 - Validation: root 216 unit and 32 browser tests, root typecheck, frontend strict build, 9 frontend unit tests and 5 served-build browser tests pass (Chromium from `/opt/pw-browsers`). No backend, schema or production change in this update.
 - Next: Mike chooses D9. Then connect the grocery screen's writes to the item-level API (`PATCH /api/plan`) behind the queue, seeded and tested against the preview project, and label the recipe checkboxes (finding 16).
+
+### 2026-12-09 — D9 accepted; connected grocery writes (Claude)
+- Mike chose D9 B: latest tap wins. `flushQueue` no longer pauses on "someone changed this item"; it still pauses for a replaced week or a deleted item, and still refuses to replay under another account or household.
+- `flushQueue` now checks the account once and reads each week once per flush, instead of once per queued tap.
+- `writeGrocery` sends `expectedRevision` from the downloaded week (`SavedWeek.revision`). The server ignores it for check-offs since v0.23.2 but still requires a positive number.
+- `MealzProvider`: live and downloaded households can now check off items and toggle staples. Every tap is saved to this device first; live mode then sends it. Sends are serialized in the tab and across tabs with a Web Lock where available. Coming back online sends the queue (a downloaded household reconnects first). Signing in again keeps queued taps and shows them on top of the fresh download. A queued tap whose item or week is gone shows the existing review screen.
+- Grocery screen says what is happening: "Changes sync to your household" or "N changes are saved on this phone". The header no longer says "read-only".
+- Validation: frontend strict build, 9 unit tests (a new last-write-wins test replaces the old keep-mine rebase test), 6 served-build browser tests, including a new one: online tap → PATCH with revision 3; offline tap queued; a partner change meanwhile; reconnect → the offline tap wins.
+- Not yet: hosted acceptance against the preview Supabase project with real sign-in (needs the preview project restored and a synthetic household seeded there), and grocery add/edit/delete (D3 option C, not in scope).
+- Next: hosted acceptance on the preview project, then planning/generation parity (Stage 3).
