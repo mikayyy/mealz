@@ -243,6 +243,7 @@ Exit: Mike accepts the working preview and transition plan; production cutover f
 | Consistent pending/saved/offline status | Makes persistence understandable | Durable queue and reconciliation contract |
 | Larger touch targets and stable row identity | Easier shopping; smoother animation | Mobile layout/accessibility review |
 | Undo deletion | Faster recovery from mistakes | Existing deletion markers/API restoration semantics; may require backend work |
+| Smooth rapid check-offs (logged 2026-12-10 from Mike's phone test) | Tapping several items quickly stutters a little since rows stay put; fine for now | Profile the tap path (persist + publish + sync per tap, fade animation); consider batching storage writes and sends, and a lighter animation |
 
 ## Validation and boundaries
 
@@ -394,3 +395,10 @@ Existing backend transaction debt and strictness gaps should be tracked separate
 - Validation: frontend strict build, 9 unit tests (a new last-write-wins test replaces the old keep-mine rebase test), 6 served-build browser tests, including a new one: online tap → PATCH with revision 3; offline tap queued; a partner change meanwhile; reconnect → the offline tap wins.
 - Not yet: hosted acceptance against the preview Supabase project with real sign-in (needs the preview project restored and a synthetic household seeded there), and grocery add/edit/delete (D3 option C, not in scope).
 - Next: hosted acceptance on the preview project, then planning/generation parity (Stage 3).
+
+### 2026-12-10 — Hosted acceptance on the preview project; rows stay put (Claude)
+- Mike applied the v0.23.5 migration to the preview project. This branch's Vercel preview served the React build (a temporary "PREVIEW ONLY" vercel.json commit, reverted before merging) against the preview Supabase project, with the production CSP. Auth config and the CSP header were verified there.
+- Mike's phone test on the synthetic test B household: two online check-offs and one offline check-off (airplane mode, then reconnect) all reached the database (spinach 15:13:54 UTC, avocado 15:15:18, broccoli 15:15:24). No CSP problems were reported.
+- Found: two accidental checks (black beans 0.4 s after avocado, bell pepper 1.2 s after broccoli), confirmed by Mike. A checked row jumped to the bottom of its section at once, so the next row slid under his finger.
+- Fix: rows keep the order they had when the list opened; a checked item moves down the next time the list opens. Tap feedback is a short fade and strike-through, skipped under reduced motion. Mike suggested an animation; an animation alone would still move rows under the finger, so the rows stay put and the animation is only feedback.
+- Validation: 9 frontend unit tests and 7 served-build browser tests, including a new "rows stay put" test.

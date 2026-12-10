@@ -94,3 +94,31 @@ test("week state is isolated and invalid routes recover", async ({ page }) => {
     page.getByRole("heading", { name: "Good food. A simpler week." }),
   ).toBeVisible();
 });
+
+test("checking an item leaves the rows where they are until the list reopens", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: "Groceries", exact: true })
+    .first()
+    .click();
+  const section = page.locator(".grocery-category").first();
+  const names = () => section.locator(".grocery-row").allTextContents();
+  const before = await names();
+  expect(before.length).toBeGreaterThan(1);
+  await section.getByRole("checkbox").first().check();
+  // Same order straight after the tap: nothing slides under the finger.
+  expect(await names()).toEqual(before);
+  await page.getByRole("link", { name: "Meals", exact: true }).click();
+  await page.getByRole("link", { name: "Groceries", exact: true }).click();
+  await expect(
+    page.locator(".grocery-category").first().locator(".grocery-row"),
+  ).toHaveCount(before.length);
+  const after = await page
+    .locator(".grocery-category")
+    .first()
+    .locator(".grocery-row")
+    .allTextContents();
+  expect(after.at(-1)).toBe(before[0]);
+});

@@ -496,6 +496,27 @@ main {
 .grocery-row.purchased {
   opacity: 0.72;
 }
+/* Tap feedback: the row stays put and fades, and the line strikes through.
+   Checked rows move to the bottom only when the list is opened again. */
+@media (prefers-reduced-motion: no-preference) {
+  .grocery-row,
+  .grocery-row span {
+    transition:
+      opacity 180ms ease-out,
+      color 180ms ease-out;
+  }
+  .grocery-row.purchased span {
+    animation: mealz-strike 220ms ease-out;
+  }
+}
+@keyframes mealz-strike {
+  from {
+    text-decoration-color: transparent;
+  }
+  to {
+    text-decoration-color: currentColor;
+  }
+}
 footer {
   border-top: 1px solid var(--line);
   padding: 22px 0 30px;
