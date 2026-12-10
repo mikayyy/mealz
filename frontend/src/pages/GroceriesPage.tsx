@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useOutletContext } from "react-router";
 import type { GroceryItem } from "../../../types";
 import type { SavedWeek } from "../data/demo";
@@ -27,10 +28,24 @@ export function GroceriesPage() {
     (item) => !shopping.isSundry(item.name) || item.needed_this_week,
   );
   const purchased = active.filter((item) => item.checked).length;
+  // Rows keep the order they had when this list opened. A checked item moves
+  // down only next time, so the row below never slides under a shopper's
+  // finger mid-tap (seen in the 2026-12-10 phone test).
+  const opened = useRef<{ week: string; checked: Map<string, boolean> } | null>(
+    null,
+  );
+  if (opened.current?.week !== week.id)
+    opened.current = {
+      week: week.id,
+      checked: new Map(week.groceries.map((item) => [item.id, item.checked])),
+    };
+  const wasChecked = (item: GroceryItem) =>
+    opened.current?.checked.get(item.id) ?? item.checked;
   const sort = (items: GroceryItem[]) =>
     [...items].sort(
       (a, b) =>
-        Number(a.checked) - Number(b.checked) || a.name.localeCompare(b.name),
+        Number(wasChecked(a)) - Number(wasChecked(b)) ||
+        a.name.localeCompare(b.name),
     );
   const row = (item: GroceryItem) => (
     <li
