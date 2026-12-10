@@ -1,8 +1,8 @@
 # Mealz React + TypeScript rebuild — living plan
 
-Last updated: 2026-10-20 (America/New_York)
-Status: D1–D3 and D6 accepted; React foundation, password sign-in/read adapters, offline reads, and conflict review implemented. Vercel project access restored; temporary preview access authorized and hosted sample/API-boundary checks completed. Dedicated test households on the existing backend are approved; provisioning needs a local server key. Live authenticated acceptance and queue replay remain pending.
-Owner: Mike Munoz, with Codex as implementation collaborator.
+Last updated: 2026-12-08 (America/New_York)
+Status: D1–D4, D6 and D9 accepted; connected grocery writes are live in the preview build. The legacy app moved from v0.22.0 to v0.23.5 while this branch waited (Dec 2026 review, steps 1–6). This branch now merges main, and the December carry-overs and two new decisions (D8, D9) are recorded below. Live writes, queue replay and hosted acceptance remain pending.
+Owner: Mike Munoz. Implementation collaborators: Codex (Oct 2026), Claude (Dec 2026).
 Implementation: [draft PR #23](https://github.com/mikayyy/mealz/pull/23), branch feat/react-frontend-foundation.
 
 ## Working agreement
@@ -62,9 +62,44 @@ Existing architecture notes sometimes retain .js backend paths even though backe
 - [ ] Sundries disclosure, week-specific purchase intent, checked state.
 - [ ] Loading, empty, error, retry, expired-session, and account-switch behavior.
 - [ ] Mobile navigation, focus, keyboard access, reduced motion, and scroll behavior.
+- [ ] Profile food rules: never use, avoid when you can, where you shop (v0.23.5).
+- [ ] Plan the current week when it is empty; Undo a grocery delete for 5 seconds (v0.23.3).
+- [ ] Account menu with confirmed sign-out; week bar with meals | groceries switch; pinned grocery count bar (v0.23.4).
+- [ ] Quick-login lockout: a `forget: true` answer drops the remembered account and shows sign-in (v0.23.5).
+- [ ] Works under the production CSP in `vercel.json` (v0.23.5).
 - [ ] New offline behavior as separately agreed below.
 
 Unchecked means not verified in the rebuild; it does not mean missing from the current app.
+
+## December 2026 review carry-overs
+
+Source: [Mealz code and UI/UX review, Dec 2026](https://claude.ai/artifact/CnqKwdGYN2DoRoNPUEyrpX), steps 1–6 shipped as v0.23.2–v0.23.5 on 2026-12-08. Step 7 of that work order is "fold the rest into the rebuild"; this section is that fold. It updates several assumptions recorded in October.
+
+### What changed under the rebuild
+
+| Change in the legacy app or backend | Release | What it means here |
+| --- | --- | --- |
+| Transactional week saves: `mealz_save_week`, `weekly_plans.revision`, save receipts, one active week per household | v0.23.0 | The "pending migration" in the 2026-10-20 log is done. React writes adopt this contract: whole-week saves send `expectedRevision` and a request key; a 409 means reload. |
+| Item-level grocery and feedback changes no longer check the week revision (`20261208150000_item_level_grocery_mutations.sql`) | v0.23.2 | Check-offs and sundry intent are per-item and last-write-wins on the server. The offline queue can replay absolute states without a revision. See D9. |
+| Preview deployments use their own Supabase project (`mealz-v0230-preview`, 3 synthetic users) for every branch | step 4 | D4's "synthetic households on the existing backend" is superseded: previews, this branch included, can no longer reach production data. The Auth Admin provisioning blocker no longer applies; seed the preview project directly. Free plan: it pauses when idle and must be restored before hosted tests. |
+| Back/Forward stay in the app; 16px inputs; one header renderer; keepalive Undo deletes; "plan this week" | v0.23.3 | Already true here by design (HashRouter, `WeekLayout`). Parity checklist gains "plan the current week" and "Undo delete". |
+| Slim top bar with account menu, week bar with a meals \| groceries switch, pinned grocery count bar, plural counts, day-aware dashboard order | v0.23.4 | Use this as the visual baseline for D5 option A. Reuse `shopping.displayLabel` for list labels. |
+| Profile food rules (`never_use`, `avoid`, `stores`), escaped profile text, CSP header, quick-login lockout after 10 wrong codes (`forget: true`) | v0.23.5 | Parity checklist gains the food rules card and the lockout behaviour. The React build must fit the CSP in `vercel.json`: scripts only from the site and the pinned SDK, no inline script, API calls only to the site and `*.supabase.co`. |
+
+### Review findings still open, now rebuild scope
+
+| Finding | Where it lands |
+| --- | --- |
+| 10. No home-screen app or offline mode | D3 (offline reads + queued checks) plus a web manifest and icon in Stage 4. |
+| 16. Recipe ingredient checkboxes are unlabelled; tapping the text does nothing | Already done here: `RecipePage` wraps each ingredient in a `<label>`. |
+| 9 (rest). Every API call re-checks the login with `/auth/v1/user` | Backend follow-up, independent of React: verify the JWT locally (Supabase JWKS / `getClaims`). Measure first. |
+| 19. Feta and pearl onions split across weight and volume | Shared `shopping-logic.js`; fix once and both clients get it. |
+| Code health: patched-on-patched screens, `@ts-nocheck` browser files | Retired by the rebuild itself; do not port the wrappers. |
+| Code health: dead `groceries()`, `syncGrocery()`, duplicate `GROCERY_STAPLES` in `app.js` | Delete at cutover with the legacy app, not before. |
+| Code health: one save bumps `weekly_plans.revision` once per child row | Backend follow-up: bump once per save inside the RPC. Harmless until then. |
+| Code health: Friday prep runs households one by one in a 60 s function | Fine for one household; revisit before inviting a second. |
+
+The October baseline table (v0.22.0, "plan replacement is nontransactional", "boot awaits profile, active plan, prepared ideas, then dashboard") is historical. v0.23.0 made saves transactional and v0.23.2 runs the start-up calls side by side and shows a cached dashboard first.
 
 ## Decision register
 
@@ -148,6 +183,21 @@ Status: provisional implementation choice for review; seven days, with sign-out 
 Offline access is to existing local downloads, not fresh authentication. No server
 read or queued write is authorized by the offline view itself.
 
+### D8 — Bringing this branch up to date
+Status: done by Claude on 2026-12-08 as a pull request into this branch (not a decision Mike needs to make; recorded so the history is clear).
+
+The branch was 37 commits behind `main`. `main` was merged in, with no conflicts outside this plan, whose `main` copy was newer and was kept. The root legacy app, API and migrations on this branch now match production v0.23.5, so React adapters are written against the current contract.
+
+### D9 — Offline shopping conflicts, now that the server is last-write-wins for checks
+Status: accepted by Mike on 2026-12-09 — B (latest tap wins). This replaces D6 (A) for check-offs and sundry intent; the review screen remains for deleted items and replaced weeks. Implemented the same day (see session log).
+
+| Option | Pros | Cons |
+| --- | --- | --- |
+| A. Keep D6 as built: show both versions of a changed item and ask which to keep | Never silently overwrites another person's tap; review screen already built and tested | Needs per-item version checks the server no longer has (a new migration); asks a question in the middle of a shopping trip |
+| B. Match the server: offline check-offs and sundry intent replay as last-write-wins; keep the review screen only for items that were deleted or whose week was replaced | No new backend work; behaves exactly like two phones online today; the review screen still guards real loss | An offline tap made earlier can undo a partner's later tap on the same item |
+
+Recommendation: B. Two people rarely change the same item in opposite directions, the worst case is one item back on the list, and the online app already behaves this way.
+
 ## Investigation and delivery sequence
 
 ### Stage 1 — Baseline and architecture
@@ -193,6 +243,7 @@ Exit: Mike accepts the working preview and transition plan; production cutover f
 | Consistent pending/saved/offline status | Makes persistence understandable | Durable queue and reconciliation contract |
 | Larger touch targets and stable row identity | Easier shopping; smoother animation | Mobile layout/accessibility review |
 | Undo deletion | Faster recovery from mistakes | Existing deletion markers/API restoration semantics; may require backend work |
+| Smooth rapid check-offs (logged 2026-12-10 from Mike's phone test) | Tapping several items quickly stutters a little since rows stay put; fine for now | Profile the tap path (persist + publish + sync per tap, fade animation); consider batching storage writes and sends, and a lighter animation |
 
 ## Validation and boundaries
 
@@ -324,3 +375,30 @@ Existing backend transaction debt and strictness gaps should be tracked separate
 - Prepared scripts/setup-react-test-households.mjs and docs/react-test-households.md on the React implementation branch: explicit dry-run default, fixed approved project, explicit existing-backend acknowledgment, synthetic Auth metadata/email guards, private checkpoints, two households/three users, complete sample weeks, and actual user-token Auth/RLS read checks. This uses the supported Auth Admin API and no email or AI calls; it never inserts password records directly into auth.users.
 - Provisioning blocker: the connected Vercel sensitive secret entry returns metadata without a decryptable value; Supabase exposes no Auth Admin account-creation tool/server key; no server key exists in the workspace environment. A one-time local run with the existing server secret and publishable key supplied privately in environment variables is needed. Do not paste keys into chat or command arguments.
 - Validation completed: Node syntax check, credential-free dry run, ignored private-state path, and guard rejection for missing acknowledgment, wrong project URL, or absent credentials. No live fixtures were created and no real household records were modified. Live script/Auth/RLS/hosted acceptance remains pending, not passed.
+
+### 2026-12-08 — December review folded in (Claude)
+- Context: a code and UI/UX review of `main` (86acd9c) produced a seven-step work order. Mike approved it; steps 1–6 shipped as v0.23.2–v0.23.5 on 2026-12-08 (PRs #27–#30). Step 7 is this update.
+- Merged `main` into this branch (D8). The only conflict was this plan; `main`'s copy carried the later October log entries and was kept, then extended.
+- Added "December 2026 review carry-overs": what changed under the rebuild, and which findings are now rebuild scope. Parity checklist gains five v0.23.3–v0.23.5 items.
+- D4 is superseded in practice: every preview, this branch included, now uses the separate `mealz-v0230-preview` project. The October Auth Admin blocker no longer applies.
+- Opened D9: with item-level checks now last-write-wins on the server, recommend replaying offline check-offs the same way and keeping the review screen for deleted items and replaced weeks.
+- Merge fallout fixed: `WeeklyPlan.revision` is now required by the shared types, so `parsePlan` reads it, and the connected-test fixture sends it as the real API does.
+- Validation: root 216 unit and 32 browser tests, root typecheck, frontend strict build, 9 frontend unit tests and 5 served-build browser tests pass (Chromium from `/opt/pw-browsers`). No backend, schema or production change in this update.
+- Next: Mike chooses D9. Then connect the grocery screen's writes to the item-level API (`PATCH /api/plan`) behind the queue, seeded and tested against the preview project, and label the recipe checkboxes (finding 16).
+
+### 2026-12-09 — D9 accepted; connected grocery writes (Claude)
+- Mike chose D9 B: latest tap wins. `flushQueue` no longer pauses on "someone changed this item"; it still pauses for a replaced week or a deleted item, and still refuses to replay under another account or household.
+- `flushQueue` now checks the account once and reads each week once per flush, instead of once per queued tap.
+- `writeGrocery` sends `expectedRevision` from the downloaded week (`SavedWeek.revision`). The server ignores it for check-offs since v0.23.2 but still requires a positive number.
+- `MealzProvider`: live and downloaded households can now check off items and toggle staples. Every tap is saved to this device first; live mode then sends it. Sends are serialized in the tab and across tabs with a Web Lock where available. Coming back online sends the queue (a downloaded household reconnects first). Signing in again keeps queued taps and shows them on top of the fresh download. A queued tap whose item or week is gone shows the existing review screen.
+- Grocery screen says what is happening: "Changes sync to your household" or "N changes are saved on this phone". The header no longer says "read-only".
+- Validation: frontend strict build, 9 unit tests (a new last-write-wins test replaces the old keep-mine rebase test), 6 served-build browser tests, including a new one: online tap → PATCH with revision 3; offline tap queued; a partner change meanwhile; reconnect → the offline tap wins.
+- Not yet: hosted acceptance against the preview Supabase project with real sign-in (needs the preview project restored and a synthetic household seeded there), and grocery add/edit/delete (D3 option C, not in scope).
+- Next: hosted acceptance on the preview project, then planning/generation parity (Stage 3).
+
+### 2026-12-10 — Hosted acceptance on the preview project; rows stay put (Claude)
+- Mike applied the v0.23.5 migration to the preview project. This branch's Vercel preview served the React build (a temporary "PREVIEW ONLY" vercel.json commit, reverted before merging) against the preview Supabase project, with the production CSP. Auth config and the CSP header were verified there.
+- Mike's phone test on the synthetic test B household: two online check-offs and one offline check-off (airplane mode, then reconnect) all reached the database (spinach 15:13:54 UTC, avocado 15:15:18, broccoli 15:15:24). No CSP problems were reported.
+- Found: two accidental checks (black beans 0.4 s after avocado, bell pepper 1.2 s after broccoli), confirmed by Mike. A checked row jumped to the bottom of its section at once, so the next row slid under his finger.
+- Fix: rows keep the order they had when the list opened; a checked item moves down the next time the list opens. Tap feedback is a short fade and strike-through, skipped under reduced motion. Mike suggested an animation; an animation alone would still move rows under the finger, so the rows stay put and the animation is only feedback.
+- Validation: 9 frontend unit tests and 7 served-build browser tests, including a new "rows stay put" test.
