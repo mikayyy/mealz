@@ -243,6 +243,7 @@ Exit: Mike accepts the working preview and transition plan; production cutover f
 | Consistent pending/saved/offline status | Makes persistence understandable | Durable queue and reconciliation contract |
 | Larger touch targets and stable row identity | Easier shopping; smoother animation | Mobile layout/accessibility review |
 | Undo deletion | Faster recovery from mistakes | Existing deletion markers/API restoration semantics; may require backend work |
+| Smooth rapid check-offs (logged 2026-12-10 from Mike's phone test) | Tapping several items quickly stutters a little since rows stay put; fine for now | Profile the tap path (persist + publish + sync per tap, fade animation); consider batching storage writes and sends, and a lighter animation |
 
 ## Validation and boundaries
 
