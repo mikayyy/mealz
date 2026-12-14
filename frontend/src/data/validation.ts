@@ -106,6 +106,8 @@ export function parseSavedWeek(value: unknown): SavedWeek {
     weekStart: text(v.weekStart),
     householdSize: num(v.householdSize),
     ...(typeof v.revision === "number" ? { revision: num(v.revision) } : {}),
+    ...(typeof v.useUp === "string" ? { useUp: v.useUp } : {}),
+    ...(typeof v.notes === "string" ? { notes: v.notes } : {}),
     meals: list(v.meals).map(parseMeal),
     groceries: list(v.groceries).map(parseGrocery),
   };

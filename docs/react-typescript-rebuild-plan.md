@@ -57,7 +57,7 @@ Existing architecture notes sometimes retain .js backend paths even though backe
 - [ ] Session draft capture across profile/planning navigation. *(Planning part built 2026-12-14: the draft, ideas, picks, and unsaved recipes survive a reload. Profile part waits for the profile screen.)*
 - [ ] Prepared ideas, generated ideas, selection counts, refresh, recipe expansion. *(Built 2026-12-14 at `/plan/:weekStart`; mocked browser tests pass; hosted check with real AI pending.)*
 - [ ] Saved meals, recipe wording/quantities/instructions, kid options, recipe checkboxes.
-- [ ] Meal swapping, cancellation behavior, make-again feedback.
+- [ ] Meal swapping, cancellation behavior, make-again feedback. *(Built 2026-12-14: swap at `/weeks/:weekStart/swap/:mealId`, make-again toggle on Meals; mocked browser tests pass; hosted check pending.)*
 - [ ] Consolidated groceries; add/edit/delete/check-off; preserved manual changes and deletion choices.
 - [ ] Sundries disclosure, week-specific purchase intent, checked state.
 - [ ] Loading, empty, error, retry, expired-session, and account-switch behavior.
@@ -413,3 +413,12 @@ Existing backend transaction debt and strictness gaps should be tracked separate
 - Also: API errors from a gateway (HTML body, e.g. a Vercel 504) no longer surface as a JSON parse error; generation calls get a 58 s client timeout instead of 12 s.
 - Not yet in React: meal swap, make-again feedback, profile and household editing. Those are next in Stage 3.
 - Validation: 12 frontend unit tests (3 new) and 9 served-build browser tests (2 new: sample-mode planning with no API calls; connected planning covering the profile payload, different ideas, day order, a gateway-timeout save retry with the same key after reload, and the replace-only-when-asked conflict path).
+
+### 2026-12-14 — Stage 3: swap a dinner and "make again" (Claude)
+- Mike merged v0.24.0 (the "how we shop" guide) to production and said to go ahead with swaps and make-again. Main (v0.24.0) was merged into this branch first.
+- Swap: a "Swap" button on each dinner opens `/weeks/:weekStart/swap/:mealId`, asks `/api/swap-meal` for two alternatives (with the week's other dinners, profile, and the week's use-up and notes, as the current app sends), and saves the whole week through the v0.23.0 save with the chosen recipe on the same day. The server rebuilds groceries and keeps check-offs and hand-added items. Leaving the screen cancels the request.
+- If someone in the household changed the week meanwhile (409), the swap is applied to their newer copy (same day replaced, everything else theirs) and saved once more with a new key. A failed save keeps the choice and retries with the same key.
+- Make again: a toggle on each dinner sends `/api/feedback` (item-level since v0.23.2) and shows the server's tags; a failure puts the toggle back and says why. Changes go through a new provider `updateWeek`, which edits the latest copy so grocery taps made meanwhile are not lost.
+- Saved weeks now keep their use-up and notes (from `weekly_plans`) for swap prompts. Swap and make-again need a connection; the downloaded copy shows the make-again mark read-only. Sample mode swaps and marks on the device.
+- Not yet in React: profile and household editing (next), account flows.
+- Validation: 13 frontend unit tests (1 new) and 11 served-build browser tests (2 new: sample swap and make-again with no API calls; connected swap covering the request payload, the conflict merge onto a newer week, and make-again feedback).

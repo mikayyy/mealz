@@ -6,6 +6,8 @@ import {
   planningWeekStart,
   profilePayload,
   readDraft,
+  replaceMeal,
+  withMakeAgain,
   writeDraft,
 } from "../src/data/planning";
 
@@ -81,4 +83,40 @@ test("a saved draft belongs to one week and drops picks for missing ideas", () =
   assert.equal(read.built, null);
   writeDraft(storage, "k", null);
   assert.equal(readDraft(storage, "k", "2026-12-14"), null);
+});
+
+test("a swap keeps the day and other dinners; make again is one tag", () => {
+  const meal = (id: string, day: string) => ({
+    id,
+    day,
+    title: id,
+    description: "",
+    emoji: "",
+    servings: 4,
+    total_minutes: 20,
+    difficulty: "",
+    tags: [],
+    kid_note: null,
+    ingredients: [],
+    steps: ["x"],
+  });
+  const week = {
+    id: "w",
+    weekStart: "2026-12-14",
+    householdSize: 4,
+    meals: [meal("a", "Monday"), meal("b", "Friday")],
+    groceries: [],
+  };
+  const next = replaceMeal(week, "a", meal("new", "Tuesday"))!;
+  assert.deepEqual(
+    next.map((m) => `${m.day}:${m.id}`),
+    ["Monday:new", "Friday:b"],
+  );
+  assert.equal(replaceMeal(week, "missing", meal("x", "Monday")), null);
+  assert.deepEqual(withMakeAgain(["Quick"], true), ["Quick", "Make again"]);
+  assert.deepEqual(withMakeAgain(["Make again", "Quick", "Make again"], true), [
+    "Quick",
+    "Make again",
+  ]);
+  assert.deepEqual(withMakeAgain(["Make again"], false), []);
 });

@@ -122,6 +122,11 @@ interface MealzState {
   planner: Planner | null;
   /** Put a freshly saved week on this device and on screen. */
   storeWeek: (week: SavedWeek) => void;
+  /** Change one saved week in place, on top of whatever else changed. */
+  updateWeek: (
+    weekStart: string,
+    change: (week: SavedWeek) => SavedWeek,
+  ) => void;
   resolveReview: (choice: "keep_mine" | "use_household") => void;
   setGrocery: (
     week: string,
@@ -583,6 +588,15 @@ export function MealzProvider({ children }: { children: ReactNode }) {
     }
     publish(next);
   }
+  function updateWeek(
+    weekStart: string,
+    change: (week: SavedWeek) => SavedWeek,
+  ) {
+    const snap = current.current;
+    const week = snap?.weeks.find((w) => w.weekStart === weekStart);
+    if (!snap || !week) return;
+    storeWeek(change(week));
+  }
   function setGrocery(
     week: string,
     item: string,
@@ -617,6 +631,7 @@ export function MealzProvider({ children }: { children: ReactNode }) {
         snapshot,
         planner,
         storeWeek,
+        updateWeek,
         resolveReview,
         setGrocery,
         connect,

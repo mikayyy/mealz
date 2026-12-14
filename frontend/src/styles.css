@@ -914,3 +914,40 @@ textarea {
     transform: translateX(300%);
   }
 }
+
+/* Swap and make again (Stage 3) */
+.learning-note {
+  font-size: 0.82rem;
+  margin: 0 0 4px;
+}
+.meal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #eeeee8;
+}
+.make-again {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fffefa;
+  padding: 8px 14px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.make-again.liked {
+  background: var(--soft);
+  border-color: var(--green);
+  color: var(--green);
+}
+.swap-choice {
+  display: grid;
+  gap: 8px;
+}
+.swap-choice h3 {
+  margin: 0;
+}

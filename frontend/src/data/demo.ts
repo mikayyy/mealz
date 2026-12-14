@@ -7,6 +7,9 @@ export interface SavedWeek {
   householdSize: number;
   /** weekly_plans.revision when read from the server (v0.23.0+). */
   revision?: number;
+  /** The week's planning notes, reused when a meal is swapped. */
+  useUp?: string;
+  notes?: string;
   meals: Meal[];
   groceries: GroceryItem[];
 }
