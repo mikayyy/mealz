@@ -6,7 +6,19 @@ branch on `https://github.com/mikayyy/mealz`.
 
 ---
 
-## v0.23.5 — release candidate (unreleased)
+## v0.24.0 — release candidate (unreleased)
+
+A week of recipes that shop well together.
+
+- Every recipe request in a week gets the same "how we shop" guide: one store product per ingredient with no "X or Y" choices, the household's package sizes (13.5 oz full-fat coconut milk, 32 oz broth cartons, 15 oz bean cans, 5 oz spinach bags, herbs and green onions by the bunch), soy sauce over tamari, whole-count produce, no water or ice, and the staples that are always at home.
+- Each recipe also sees the week's other dinners, so recipes written at the same time use the same names and forms and finish an open package (the rest of the cilantro, the second half of a can) before adding a new item.
+- Meal swaps get the same guide.
+- The grocery merge rules (`shopping-logic.js`) are unchanged and stay as the safety net. The guide is in `api/_lib/shopping-guide.ts` and mirrors `PACKAGES` there; change both together.
+- Applies to newly built weeks and swaps, in both the current app and the React rebuild, since both call the same server. No database change.
+
+---
+
+## v0.23.5 — 2026-12-09 · `b9de083`
 
 Your food rules live on the profile, and a few security gaps close.
 
