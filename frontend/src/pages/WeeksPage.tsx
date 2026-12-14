@@ -2,17 +2,40 @@ import { Link } from "react-router";
 import { useMealz } from "../data/MealzProvider";
 import { weeks } from "../domain/legacy";
 import { weekLabel } from "../domain/format";
+import { planningWeekStart } from "../data/planning";
+
+function eyebrow(start: string) {
+  if (start === weeks.currentWeekStart()) return "This week";
+  if (start === weeks.nextWeekStart()) return "Next week";
+  return "Earlier week";
+}
 
 export function WeeksPage() {
-  const { savedWeeks } = useMealz();
+  const { savedWeeks, planner } = useMealz();
+  const target = planningWeekStart();
+  const planned = savedWeeks.some((week) => week.weekStart === target);
+  const planCard =
+    planner && !planned ? (
+      <article className="card plan-card">
+        <p className="eyebrow">{eyebrow(target)}</p>
+        <h2>{weekLabel(target)}</h2>
+        <p className="muted">
+          Nothing planned yet. Pick your days and dinners.
+        </p>
+        <Link className="button primary" to={`/plan/${target}`}>
+          Plan {eyebrow(target).toLowerCase()}
+        </Link>
+      </article>
+    ) : null;
   if (!savedWeeks.length)
     return (
       <section>
         <h1>No saved weeks yet</h1>
-        <p className="muted">
-          Create a plan in the current Mealz app, then reopen your household
-          here.
-        </p>
+        {planCard ?? (
+          <p className="muted">
+            Reconnect to plan your first week. Your weeks will show here.
+          </p>
+        )}
       </section>
     );
   return (
@@ -28,13 +51,10 @@ export function WeeksPage() {
         </p>
       </div>
       <div className="week-grid">
+        {planCard}
         {savedWeeks.map((week) => (
           <article className="card week-card" key={week.id}>
-            <p className="eyebrow">
-              {week.weekStart === weeks.currentWeekStart()
-                ? "This week"
-                : "Next week"}
-            </p>
+            <p className="eyebrow">{eyebrow(week.weekStart)}</p>
             <h2>{weekLabel(week.weekStart)}</h2>
             <p className="muted">
               {week.meals.length} dinners · {week.householdSize} people
@@ -61,6 +81,11 @@ export function WeeksPage() {
                 Groceries
               </Link>
             </div>
+            {planner && week.weekStart === target ? (
+              <Link className="replan-link" to={`/plan/${target}`}>
+                Plan this week again
+              </Link>
+            ) : null}
           </article>
         ))}
       </div>

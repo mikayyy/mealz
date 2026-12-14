@@ -6,6 +6,11 @@ declare module "@mealz/week-logic" {
     nextWeekStart(date?: Date): string;
     addDays(date: Date, days: number): Date;
     isoLocal(date: Date): string;
+    ideaCountForDays(days: number): number;
+    sortDays(
+      days: import("../../../types").DayName[],
+    ): import("../../../types").DayName[];
+    DAY_ORDER: import("../../../types").DayName[];
   };
   export default logic;
 }

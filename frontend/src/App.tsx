@@ -7,6 +7,7 @@ import { MealsPage } from "./pages/MealsPage";
 import { RecipePage } from "./pages/RecipePage";
 import { GroceriesPage } from "./pages/GroceriesPage";
 import { ConflictExamplePage } from "./pages/ConflictExamplePage";
+import { PlanPage } from "./pages/PlanPage";
 import { AccountPanel } from "./components/AccountPanel";
 import { useMealz } from "./data/MealzProvider";
 
@@ -47,6 +48,10 @@ function Shell() {
             <Route
               path="/preview/conflicts"
               element={<ConflictExamplePage />}
+            />
+            <Route
+              path="/plan/:weekStart"
+              element={<PlanPage key={pathname} />}
             />
             <Route path="/weeks/:weekStart" element={<WeekLayout />}>
               <Route path="meals" element={<MealsPage />} />
