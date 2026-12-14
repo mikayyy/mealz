@@ -51,8 +51,8 @@ Existing architecture notes sometimes retain .js backend paths even though backe
 
 - [ ] Password sign-in, signup/confirmation, password recovery/change, sign-out.
 - [ ] Remembered accounts, trusted-device PIN setup/unlock/update/revoke; sensitive-action reauthentication.
-- [ ] Household create/join, owner invitation rotation, member/owner controls.
-- [ ] Shared profile: household size, dietary preferences, equipment; conflict warnings.
+- [ ] Household create/join, owner invitation rotation, member/owner controls. *(Built 2026-12-14: setup screen for an account with no household; Household screen with the owner's new-code button. Member removal is not in either app.)*
+- [ ] Shared profile: household size, dietary preferences, equipment; conflict warnings. *(Built 2026-12-14 at `/profile`; use-up conflict warning on the plan screen.)*
 - [ ] Monday–Sunday week dashboard, current/next/past week access, explicit week_start.
 - [ ] Session draft capture across profile/planning navigation. *(Planning part built 2026-12-14: the draft, ideas, picks, and unsaved recipes survive a reload. Profile part waits for the profile screen.)*
 - [ ] Prepared ideas, generated ideas, selection counts, refresh, recipe expansion. *(Built 2026-12-14 at `/plan/:weekStart`; mocked browser tests pass; hosted check with real AI pending.)*
@@ -62,7 +62,7 @@ Existing architecture notes sometimes retain .js backend paths even though backe
 - [ ] Sundries disclosure, week-specific purchase intent, checked state.
 - [ ] Loading, empty, error, retry, expired-session, and account-switch behavior.
 - [ ] Mobile navigation, focus, keyboard access, reduced motion, and scroll behavior.
-- [ ] Profile food rules: never use, avoid when you can, where you shop (v0.23.5).
+- [ ] Profile food rules: never use, avoid when you can, where you shop (v0.23.5). *(Built 2026-12-14.)*
 - [ ] Plan the current week when it is empty *(built 2026-12-14: plan card on the weeks screen)*; Undo a grocery delete for 5 seconds (v0.23.3).
 - [ ] Account menu with confirmed sign-out; week bar with meals | groceries switch; pinned grocery count bar (v0.23.4).
 - [ ] Quick-login lockout: a `forget: true` answer drops the remembered account and shows sign-in (v0.23.5).
@@ -422,3 +422,13 @@ Existing backend transaction debt and strictness gaps should be tracked separate
 - Saved weeks now keep their use-up and notes (from `weekly_plans`) for swap prompts. Swap and make-again need a connection; the downloaded copy shows the make-again mark read-only. Sample mode swaps and marks on the device.
 - Not yet in React: profile and household editing (next), account flows.
 - Validation: 13 frontend unit tests (1 new) and 11 served-build browser tests (2 new: sample swap and make-again with no API calls; connected swap covering the request payload, the conflict merge onto a newer week, and make-again feedback).
+
+### 2026-12-14 — Stage 3: profile and household screens (Claude)
+- Mike said to move ahead with the profile and household screens.
+- `/profile`: adults and children counters, the same diet groups ("No Dietary Restrictions" clears the others), food rules (never use, avoid, stores; comma lists parsed like the current app), kitchen equipment with Clear, and Save through `POST /api/profile`. Saving also clears the Friday prepared ideas on the server, as before. Sample mode keeps a sample profile on the device.
+- `/household`: household name, role, the current code's last four characters, and for owners "Create a new invitation code" (shown once). Linked from the account banner, with Profile.
+- An account with no household now gets a setup screen (create, or join with a code) instead of an error. After creating, the new code is shown once, then "Set up your profile" opens the profile.
+- The plan screen shows the current app's use-up conflict warning (diet and food rules, via `householdUseUpConflicts`) and links to the profile.
+- Banner and sign-in copy no longer say the preview is read-only.
+- Not yet in React: account flows (signup, password recovery/change, remembered accounts and PIN), member removal (not in the current app either).
+- Validation: 14 frontend unit tests (1 new) and 13 served-build browser tests (2 new: sample profile edits flow into planning with no API calls; a new account creates a household, sets up its profile with the exact payload, and the owner replaces the invitation code).

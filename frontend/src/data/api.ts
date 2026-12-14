@@ -70,6 +70,22 @@ export async function authConfig() {
 export async function household(token: string) {
   return parseHousehold(await json("/api/household", token));
 }
+/** Create, join, or (owners) replace the invitation code. */
+export async function manageHousehold(
+  token: string,
+  body:
+    | { action: "create"; name: string }
+    | { action: "join"; code: string }
+    | { action: "rotate" },
+) {
+  const value = record(
+    await json("/api/household", token, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  );
+  return { joinCode: typeof value.joinCode === "string" ? value.joinCode : "" };
+}
 export async function readWeek(
   token: string,
   weekStart: string,

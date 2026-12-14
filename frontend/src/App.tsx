@@ -9,6 +9,8 @@ import { GroceriesPage } from "./pages/GroceriesPage";
 import { ConflictExamplePage } from "./pages/ConflictExamplePage";
 import { PlanPage } from "./pages/PlanPage";
 import { SwapPage } from "./pages/SwapPage";
+import { ProfilePage } from "./pages/ProfilePage";
+import { HouseholdPage, HouseholdSetup } from "./pages/HouseholdPage";
 import { AccountPanel } from "./components/AccountPanel";
 import { useMealz } from "./data/MealzProvider";
 
@@ -43,13 +45,17 @@ function Shell() {
       </header>
       <AccountPanel />
       <main id="main" ref={main} tabIndex={-1}>
-        {mode !== "signin" && mode !== "loading" ? (
+        {mode === "setup" ? (
+          <HouseholdSetup />
+        ) : mode !== "signin" && mode !== "loading" ? (
           <Routes>
             <Route path="/" element={<WeeksPage />} />
             <Route
               path="/preview/conflicts"
               element={<ConflictExamplePage />}
             />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/household" element={<HouseholdPage />} />
             <Route
               path="/plan/:weekStart"
               element={<PlanPage key={pathname} />}

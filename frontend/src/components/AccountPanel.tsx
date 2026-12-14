@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router";
 import { useMealz } from "../data/MealzProvider";
 export function AccountPanel() {
   const {
@@ -37,9 +38,13 @@ export function AccountPanel() {
         <button className="text-button" onClick={() => void connect()}>
           Open my household
         </button>
+        <Link className="text-button" to="/profile">
+          Sample profile
+        </Link>
         {error ? <p role="alert">{error}</p> : null}
       </aside>
     );
+  if (mode === "setup") return null;
   if (mode === "loading")
     return (
       <aside className="preview-banner" role="status">
@@ -54,8 +59,18 @@ export function AccountPanel() {
           {email} ·{" "}
           {mode === "offline"
             ? "Downloaded data; reconnect to refresh."
-            : "Recipes downloaded for up to 7 days. Changes stay in the current Mealz app."}
+            : "Shared with your household. Recipes stay downloaded for up to 7 days."}
         </span>
+        {mode === "live" ? (
+          <>
+            <Link className="text-button" to="/profile">
+              Profile
+            </Link>
+            <Link className="text-button" to="/household">
+              Household
+            </Link>
+          </>
+        ) : null}
         <button className="text-button" onClick={() => void signOut()}>
           Sign out
         </button>
@@ -69,8 +84,8 @@ export function AccountPanel() {
     <section className="card signin">
       <h1>Open your household</h1>
       <p className="muted">
-        Use your existing Mealz account. This preview reads your saved weeks; it
-        does not change them.
+        Use your existing Mealz account. Changes here are shared with your
+        household, the same as in the current app.
       </p>
       <form onSubmit={(event) => void submit(event)}>
         <label>

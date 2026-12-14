@@ -41,7 +41,7 @@ export function SwapPage() {
       profile.current ??= await planner.profile();
       if (!profile.current)
         throw new Error(
-          "Set up your profile in the current Mealz app first, then try again.",
+          "Set up your profile first (Profile, at the top), then try again.",
         );
       const alternatives = await planner.swap(
         {

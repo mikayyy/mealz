@@ -6,6 +6,8 @@ import {
   planningWeekStart,
   profilePayload,
   readDraft,
+  parseRules,
+  toggleDiet,
   replaceMeal,
   withMakeAgain,
   writeDraft,
@@ -119,4 +121,18 @@ test("a swap keeps the day and other dinners; make again is one tag", () => {
     "Make again",
   ]);
   assert.deepEqual(withMakeAgain(["Make again"], false), []);
+});
+
+test("profile choices behave like the current app", () => {
+  assert.deepEqual(parseRules(" beef, pork\nBeef ,, "), ["beef", "pork"]);
+  assert.equal(
+    parseRules(Array.from({ length: 30 }, (_, i) => `x${i}`).join(","), 10)
+      .length,
+    10,
+  );
+  assert.deepEqual(toggleDiet(["Vegan"], "No Dietary Restrictions"), [
+    "No Dietary Restrictions",
+  ]);
+  assert.deepEqual(toggleDiet(["No Dietary Restrictions"], "Keto"), ["Keto"]);
+  assert.deepEqual(toggleDiet(["Keto", "Vegan"], "Keto"), ["Vegan"]);
 });
