@@ -951,3 +951,93 @@ textarea {
 .swap-choice h3 {
   margin: 0;
 }
+
+/* Profile and household (Stage 3) */
+.profile .card h2 {
+  font-size: 1rem;
+  margin: 0 0 8px;
+}
+.profile-counter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+.profile-counter p {
+  margin: 0;
+  font-size: 0.8rem;
+}
+.counter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.counter button {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fffefa;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+.counter output {
+  min-width: 2ch;
+  text-align: center;
+  font-weight: 700;
+}
+.choice-group {
+  margin: 0;
+}
+.choice-group legend {
+  /* Keep the legend inside the card instead of on its border. */
+  float: left;
+  width: 100%;
+  padding: 0;
+  font-weight: 700;
+}
+.choice-group legend + * {
+  clear: both;
+}
+.choice-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.choice {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: #fffefa;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.choice.selected {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+.plan-warning {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fdf5e2;
+  color: #6b4b0f;
+  font-size: 0.85rem;
+}
+.plan-warning p {
+  margin: 4px 0 0;
+}
+.invite-code {
+  display: grid;
+  gap: 4px;
+  font-size: 1rem;
+}
+.household-summary h2 a {
+  font-size: 0.8rem;
+  font-weight: 500;
+  margin-left: 8px;
+}

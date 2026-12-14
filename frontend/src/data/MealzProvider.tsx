@@ -15,6 +15,7 @@ import {
   readWeek,
   readWeeks,
   writeGrocery,
+  manageHousehold,
 } from "./api";
 import {
   applyRequest,
@@ -108,7 +109,17 @@ const message = (error: unknown) =>
     : "Mealz could not connect. Try again.";
 interface MealzState {
   savedWeeks: SavedWeek[];
-  mode: "demo" | "signin" | "loading" | "live" | "offline";
+  /** setup: signed in, but the account has no household yet. */
+  mode: "demo" | "signin" | "loading" | "live" | "offline" | "setup";
+  /** The signed-in member's role and the invitation code's last 4 characters. */
+  household: { role: "owner" | "member"; codeHint: string } | null;
+  /** Create or join a household (setup), or replace the invitation code. */
+  manageHousehold: (
+    body:
+      | { action: "create"; name: string }
+      | { action: "join"; code: string }
+      | { action: "rotate" },
+  ) => Promise<string>;
   error: string;
   householdName: string;
   email: string;
@@ -149,7 +160,8 @@ export function MealzProvider({ children }: { children: ReactNode }) {
   );
   const [error, setError] = useState(""),
     [householdName, setHouseholdName] = useState(""),
-    [email, setEmail] = useState("");
+    [email, setEmail] = useState(""),
+    [home, setHome] = useState<MealzState["household"]>(null);
   const client = useRef<SupabaseClient | null>(null),
     unsubscribe = useRef<(() => void) | null>(null),
     epoch = useRef(0);
@@ -219,6 +231,7 @@ export function MealzProvider({ children }: { children: ReactNode }) {
     publish(null);
     setHouseholdName("");
     setEmail("");
+    setHome(null);
   }
   // Send queued check-offs to the household. Serialized in this tab, and across
   // tabs with a Web Lock where the browser has one; each tab persists every tap
@@ -414,10 +427,16 @@ export function MealzProvider({ children }: { children: ReactNode }) {
     if (verified.error || verified.data.user?.id !== session.user.id)
       throw new Error("Please sign in again.");
     const home = await household(session.access_token);
-    if (!home.linked || !home.household)
-      throw new Error(
-        "This account has no household yet. Create or join one in the current Mealz app, then return here.",
-      );
+    if (!home.linked || !home.household) {
+      if (ticket !== epoch.current) return;
+      setEmail(session.user.email ?? "");
+      setHome(null);
+      modeRef.current = "setup";
+      setMode("setup");
+      return;
+    }
+    const role = home.role === "owner" ? "owner" : "member";
+    const codeHint = home.household.join_code_hint ?? "";
     const data = await readWeeks(session.access_token, home.household.id);
     if (ticket !== epoch.current) return;
     const scope: Scope = {
@@ -445,6 +464,7 @@ export function MealzProvider({ children }: { children: ReactNode }) {
     }
     publish(next);
     setHouseholdName(home.household.name);
+    setHome({ role, codeHint });
     setEmail(session.user.email ?? "");
     modeRef.current = "live";
     setMode("live");
@@ -588,6 +608,24 @@ export function MealzProvider({ children }: { children: ReactNode }) {
     }
     publish(next);
   }
+  async function manage(
+    body:
+      | { action: "create"; name: string }
+      | { action: "join"; code: string }
+      | { action: "rotate" },
+  ) {
+    const sdk = client.current;
+    const session = sdk ? (await sdk.auth.getSession()).data.session : null;
+    if (!session) throw new Error("Please sign in again.");
+    const result = await manageHousehold(session.access_token, body);
+    if (body.action === "rotate") {
+      const hint = result.joinCode.replace(/[^A-Z0-9]/gi, "").slice(-4);
+      setHome((h) => (h ? { ...h, codeHint: hint } : h));
+    }
+    // After create or join the caller reopens with connect(), once it has
+    // shown the new invitation code.
+    return result.joinCode;
+  }
   function updateWeek(
     weekStart: string,
     change: (week: SavedWeek) => SavedWeek,
@@ -632,6 +670,8 @@ export function MealzProvider({ children }: { children: ReactNode }) {
         planner,
         storeWeek,
         updateWeek,
+        household: home,
+        manageHousehold: manage,
         resolveReview,
         setGrocery,
         connect,

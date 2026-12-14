@@ -178,7 +178,13 @@ export function parseHousehold(value: unknown): HouseholdStatusResult {
     throw new Error("Unknown household role.");
   return {
     linked,
-    household: { id: text(h.id), name: text(h.name) },
+    household: {
+      id: text(h.id),
+      name: text(h.name),
+      ...(typeof h.join_code_hint === "string"
+        ? { join_code_hint: h.join_code_hint }
+        : {}),
+    },
     role: v.role,
     needsProfile: v.needsProfile === true,
   };

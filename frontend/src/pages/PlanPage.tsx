@@ -21,6 +21,14 @@ import { weekLabel } from "../domain/format";
 
 type Busy = null | "ideas" | "recipes" | "saving";
 
+function conflictText(
+  conflicts: Array<{ preference: string; matches: string[] }>,
+) {
+  const items = [...new Set(conflicts.flatMap((c) => c.matches))];
+  const prefs = [...new Set(conflicts.map((c) => c.preference))];
+  return `${items.join(", ")} ${items.length === 1 ? "does" : "do"} not fit ${prefs.join(" + ")}.`;
+}
+
 export function PlanPage() {
   const { weekStart = "" } = useParams();
   const { planner, savedWeeks, snapshot, storeWeek, mode } = useMealz();
@@ -96,6 +104,12 @@ export function PlanPage() {
     );
 
   const needed = draft.days.length;
+  const conflicts = profile
+    ? weeks.householdUseUpConflicts(draft.useUp, profile.dietTags, {
+        neverUse: profile.neverUse ?? [],
+        avoid: profile.avoid ?? [],
+      })
+    : [];
   const diet =
     profile?.dietTags.filter((tag) => tag !== "No Dietary Restrictions") ?? [];
   const count = ideaCount(needed);
@@ -457,6 +471,19 @@ export function PlanPage() {
           onChange={(e) => setDraft({ ...draft, useUp: e.target.value })}
         />
       </label>
+      {conflicts.length ? (
+        <div className="plan-warning" role="status">
+          <b>These ingredients may conflict with your profile.</b>
+          <p>
+            {conflictText(conflicts)} Mealz will follow your profile, so it may
+            leave{" "}
+            {conflicts.flatMap((c) => c.matches).length === 1
+              ? "that ingredient"
+              : "those ingredients"}{" "}
+            out. <Link to="/profile">Edit profile</Link>
+          </p>
+        </div>
+      ) : null}
       <label className="field">
         <span>Anything else for this week?</span>
         <textarea
@@ -483,7 +510,9 @@ export function PlanPage() {
         </button>
       ) : null}
       <aside className="card household-summary">
-        <h2>Cooking for</h2>
+        <h2>
+          Cooking for <Link to="/profile">Edit</Link>
+        </h2>
         {profile === undefined ? (
           <p className="muted">Loading your profile…</p>
         ) : profile ? (
@@ -497,8 +526,8 @@ export function PlanPage() {
           </p>
         ) : (
           <p className="muted">
-            Set up your profile in the current Mealz app first, then come back
-            to plan.
+            Set up your profile first, then come back to plan.{" "}
+            <Link to="/profile">Set up your profile</Link>
           </p>
         )}
       </aside>

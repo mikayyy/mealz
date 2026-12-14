@@ -11,6 +11,11 @@ declare module "@mealz/week-logic" {
       days: import("../../../types").DayName[],
     ): import("../../../types").DayName[];
     DAY_ORDER: import("../../../types").DayName[];
+    householdUseUpConflicts(
+      text: string,
+      dietTags: string[],
+      rules?: { neverUse?: string[]; avoid?: string[] },
+    ): Array<{ preference: string; label: string; matches: string[] }>;
   };
   export default logic;
 }

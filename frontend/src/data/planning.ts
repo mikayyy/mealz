@@ -52,6 +52,8 @@ export interface SaveRequest {
 }
 export interface Planner {
   profile(): Promise<Profile | null>;
+  /** Save the household profile; returns what the server stored. */
+  saveProfile(profile: Profile): Promise<Profile>;
   /** Ideas prepared ahead by the Friday job, or [] when none are ready. */
   prepared(weekStart: string): Promise<Idea[]>;
   ideas(request: IdeaRequest, signal: AbortSignal): Promise<Idea[]>;
@@ -227,6 +229,13 @@ export function livePlanner(
       return parseProfile(
         record(await json("/api/profile", await token())).profile,
       );
+    },
+    async saveProfile(profile) {
+      const saved = parseProfile(
+        record(await post("/api/profile", profilePayload(profile))).profile,
+      );
+      if (!saved) throw new Error("Mealz could not save your profile.");
+      return saved;
     },
     async prepared(weekStart) {
       try {
@@ -431,6 +440,16 @@ const SAMPLE_IDEAS: Array<[string, string, string]> = [
   ],
   ["Fish tacos with slaw", "Crispy fish, lime slaw, and avocado.", "fish"],
 ];
+let sampleProfile: Profile = {
+  adults: 2,
+  children: 3,
+  householdSize: 5,
+  dietTags: [],
+  equipment: [],
+  neverUse: [],
+  avoid: [],
+  stores: [],
+};
 export function samplePlanner(): Planner {
   let round = 0;
   const wait = (signal?: AbortSignal) =>
@@ -443,13 +462,14 @@ export function samplePlanner(): Planner {
     });
   return {
     async profile() {
-      return {
-        adults: 2,
-        children: 3,
-        householdSize: 5,
-        dietTags: [],
-        equipment: [],
+      return structuredClone(sampleProfile);
+    },
+    async saveProfile(profile) {
+      sampleProfile = {
+        ...structuredClone(profile),
+        householdSize: Math.max(1, profile.adults + profile.children),
       };
+      return structuredClone(sampleProfile);
     },
     async prepared() {
       return [];
@@ -602,4 +622,69 @@ export function writeDraft(
   } catch {
     /* The draft is a convenience; the screen still works without storage. */
   }
+}
+
+// Same choices as the current app's profile screen.
+export const DIET_GROUPS: Array<[string, string[]]> = [
+  [
+    "Dietary style",
+    ["Vegetarian", "Vegan", "Pescatarian", "Mediterranean", "Plant-Forward"],
+  ],
+  [
+    "Nutrition goals",
+    [
+      "Keto",
+      "Low Carb",
+      "High Protein",
+      "Whole30",
+      "Low Sodium",
+      "Low Added Sugar",
+    ],
+  ],
+  ["Dietary needs", ["Gluten-Free", "Dairy-Free", "Nut-Free"]],
+  ["General", ["No Dietary Restrictions"]],
+];
+export const NO_RESTRICTIONS = "No Dietary Restrictions";
+export const EQUIPMENT = [
+  "Oven",
+  "Stovetop",
+  "Broiler",
+  "Microwave",
+  "Toaster",
+  "Toaster Oven",
+  "Air Fryer",
+  "Pressure Cooker / Instant Pot",
+  "Slow Cooker",
+  "Griddle",
+  "Grill",
+  "Cast-Iron Skillet",
+  "Wok",
+  "Food Processor",
+  "Blender",
+  "Stand Mixer",
+  "Rice Cooker",
+  "Sous Vide",
+  "Dutch Oven",
+];
+/** "No Dietary Restrictions" excludes every other choice, as in the current app. */
+export function toggleDiet(tags: string[], tag: string) {
+  if (tag === NO_RESTRICTIONS)
+    return tags.includes(tag) ? [] : [NO_RESTRICTIONS];
+  const rest = tags.filter((t) => t !== NO_RESTRICTIONS);
+  return rest.includes(tag) ? rest.filter((t) => t !== tag) : [...rest, tag];
+}
+/** Comma or line separated, trimmed, de-duplicated, at most `max` entries of 60 characters. */
+export function parseRules(text: string, max = 20) {
+  const seen = new Set<string>(),
+    out: string[] = [];
+  for (const raw of text.split(/[,\n]/)) {
+    const item = raw.replace(/\s+/g, " ").trim().slice(0, 60),
+      key = item.toLowerCase();
+    if (item && !seen.has(key)) {
+      seen.add(key);
+      out.push(item);
+    }
+    if (out.length >= max) break;
+  }
+  return out;
 }
