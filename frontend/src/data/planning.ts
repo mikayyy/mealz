@@ -1,5 +1,5 @@
 import type { DayName, GroceryItem, Meal } from "../../../types";
-import { json, ApiError } from "./api";
+import { json, ApiError, readWeek } from "./api";
 import { parseMeal, parsePlan, record, text } from "./validation";
 import { sampleMeals, type SavedWeek } from "./demo";
 import { shopping, weeks } from "../domain/legacy";
@@ -59,6 +59,41 @@ export interface Planner {
   save(request: SaveRequest): Promise<SavedWeek>;
   /** The saved week's current revision, used before replacing it. */
   revision(weekStart: string): Promise<number>;
+  /** The household's latest copy of a saved week. */
+  week(weekStart: string): Promise<SavedWeek | null>;
+  /** Two complete alternative recipes for one dinner. */
+  swap(request: SwapRequest, signal: AbortSignal): Promise<Meal[]>;
+  /** Mark a saved dinner "make again"; returns the meal's new tags. */
+  feedback(
+    week: SavedWeek,
+    mealId: string,
+    makeAgain: boolean,
+  ): Promise<string[]>;
+}
+export interface SwapRequest {
+  profile: Profile;
+  meal: Meal;
+  others: Meal[];
+  useUp: string;
+  notes: string;
+}
+export const MAKE_AGAIN = "Make again";
+export const isMakeAgain = (meal: Meal) => meal.tags.includes(MAKE_AGAIN);
+export function withMakeAgain(tags: string[], on: boolean) {
+  const rest = tags.filter((tag) => tag !== MAKE_AGAIN);
+  return on ? [...rest, MAKE_AGAIN] : rest;
+}
+/** The week with one dinner replaced, keeping its day. */
+export function replaceMeal(
+  week: SavedWeek,
+  mealId: string,
+  replacement: Meal,
+) {
+  const old = week.meals.find((m) => m.id === mealId);
+  if (!old) return null;
+  return week.meals.map((m) =>
+    m.id === mealId ? { ...replacement, day: old.day } : m,
+  );
 }
 export interface IdeaRequest {
   profile: Profile;
@@ -282,6 +317,8 @@ export function livePlanner(
         weekStart: request.weekStart,
         householdSize: result.plan.household_size,
         revision: result.plan.revision,
+        useUp: request.useUp.trim(),
+        notes: request.notes.trim(),
         meals: sortMeals(result.meals),
         groceries: result.groceryItems,
       };
@@ -294,6 +331,49 @@ export function livePlanner(
         ),
       );
       return result.plan?.week_start === weekStart ? result.plan.revision : 0;
+    },
+    async week(weekStart) {
+      return readWeek(await token(), weekStart, householdId);
+    },
+    async swap(request, signal) {
+      const v = record(
+        await post(
+          "/api/swap-meal",
+          {
+            meal: request.meal,
+            otherMeals: request.others.map((m) => ({
+              title: m.title,
+              day: m.day,
+            })),
+            ...profilePayload(request.profile),
+            useUp: request.useUp,
+            notes: request.notes,
+          },
+          signal,
+          GENERATION_MS,
+        ),
+      );
+      const meals = Array.isArray(v.alternatives)
+        ? v.alternatives.map(parseMeal)
+        : [];
+      if (meals.length !== 2)
+        throw new Error(
+          "The alternatives came back incomplete. Please try again.",
+        );
+      return meals;
+    },
+    async feedback(week, mealId, makeAgain) {
+      const v = record(
+        await post("/api/feedback", {
+          planId: week.id,
+          mealId,
+          makeAgain,
+          // Item-level since v0.23.2: the server needs a positive revision but
+          // does not compare it.
+          expectedRevision: week.revision ?? 1,
+        }),
+      );
+      return Array.isArray(v.tags) ? strings(v.tags) : [];
     },
   };
 }
@@ -425,12 +505,41 @@ export function samplePlanner(): Planner {
         id,
         weekStart: request.weekStart,
         householdSize: request.profile.householdSize,
+        useUp: request.useUp,
+        notes: request.notes,
         meals,
         groceries,
       };
     },
     async revision() {
       return 0;
+    },
+    async week() {
+      return null;
+    },
+    async swap(request, signal) {
+      await wait(signal);
+      const templates = sampleMeals();
+      const taken = new Set([
+        request.meal.title,
+        ...request.others.map((m) => m.title),
+      ]);
+      const pool = SAMPLE_IDEAS.filter(([title]) => !taken.has(title));
+      const start = (round++ * 2) % pool.length;
+      const two = [pool[start]!, pool[(start + 1) % pool.length]!];
+      return two.map(([title, description], i) => ({
+        ...templates[(i + 1) % templates.length]!,
+        id: `swap-${crypto.randomUUID()}`,
+        day: request.meal.day,
+        title,
+        description,
+        servings: request.profile.householdSize,
+        tags: [],
+      }));
+    },
+    async feedback(week, mealId, makeAgain) {
+      const meal = week.meals.find((m) => m.id === mealId);
+      return withMakeAgain(meal?.tags ?? [], makeAgain);
     },
   };
 }

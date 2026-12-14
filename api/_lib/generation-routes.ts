@@ -7,6 +7,7 @@ import {enforceRateLimit} from './rate-limit.js';
 import {generationHandler} from './generation-handler.js';
 import {generationInput,generationDays,selectedConcept,validateRecipe,GenerationInputError} from './generation-validation.js';
 import type {RequestBudget} from './deadline.js';
+import {SHOPPING_GUIDE,weekContext} from './shopping-guide.js';
 import type {Telemetry} from '../../types.js';
 import {randomUUID} from 'node:crypto';
 
@@ -45,7 +46,7 @@ export const expandMeals=generationHandler('expand-meals',async(req,budget,telem
   // retry; a batch is returned only when every selected dinner is complete.
   const meals=await budget.stage('recipes',telemetry,()=>Promise.all(days.map(async(day,i)=>{
     const idea=ideas[i];
-    const prompt=`You are the recipe-building engine for Mealz. Expand this already-selected dinner concept into one complete practical weeknight recipe without changing its core identity. Assigned day: ${day}. Selected meal: ${idea.title}. Description: ${idea.description}. ${profilePrompt(input)} Scale to exactly ${input.householdSize} servings. ${recipePrompt} The day must be ${day}.`;
+    const prompt=`You are the recipe-building engine for Mealz. Expand this already-selected dinner concept into one complete practical weeknight recipe without changing its core identity. Assigned day: ${day}. Selected meal: ${idea.title}. Description: ${idea.description}. ${profilePrompt(input)} Scale to exactly ${input.householdSize} servings. ${recipePrompt} ${SHOPPING_GUIDE} ${weekContext(ideas.map((x,j)=>({...x,day:days[j]})),i)} The day must be ${day}.`;
     const data=await callOpenAIWithRetry({prompt,schema:recipeSchema,schemaName:'mealz_recipe',schemaDescription:'One complete Mealz dinner recipe.',maxOutputTokens:3500,telemetry},budget);
     const meal=validateRecipe(data?.meal,input.householdSize);
     return {...meal,id:`${day.toLowerCase()}-${(idea.id||'dinner').slice(0,80)}`,day};
@@ -80,7 +81,7 @@ export const swapMeal=generationHandler('swap-meal',async(req,budget,telemetry)=
   if(!Array.isArray(other)||other.length>6)throw new GenerationInputError('Choose a valid saved week to swap.');
   const existing=other.map(selectedConcept).map(x=>x.title).join(', ')||'none';
   await access(auth,budget,telemetry);
-  const prompt=`You are the meal-planning engine for Mealz. Replace one dinner with exactly two distinct alternatives for the same day. Current dinner: ${meal.title} on ${day}. Other dinners already in this week's plan: ${existing}. ${profilePrompt(input)} The alternatives must be meaningfully different from the current dinner, different from each other, and avoid duplicating the other meals. Unless dietary preferences require otherwise, prefer chicken, turkey, fish, shrimp, tofu, beans, lentils and eggs. Scale each recipe to exactly ${input.householdSize} servings. ${recipePrompt} Both alternatives must use day ${day}.`;
+  const prompt=`You are the meal-planning engine for Mealz. Replace one dinner with exactly two distinct alternatives for the same day. Current dinner: ${meal.title} on ${day}. Other dinners already in this week's plan: ${existing}. ${profilePrompt(input)} The alternatives must be meaningfully different from the current dinner, different from each other, and avoid duplicating the other meals. Unless dietary preferences require otherwise, prefer chicken, turkey, fish, shrimp, tofu, beans, lentils and eggs. Scale each recipe to exactly ${input.householdSize} servings. ${recipePrompt} ${SHOPPING_GUIDE} Where an alternative needs an ingredient the other dinners likely use, use the same name and form. Both alternatives must use day ${day}.`;
   const data=await budget.stage('alternatives',telemetry,()=>callOpenAIWithRetry({prompt,schema:swapSchema,schemaName:'mealz_swap_alternatives',schemaDescription:'Exactly two complete alternative dinner recipes.',maxOutputTokens:5000,telemetry},budget));
   if(!Array.isArray(data?.alternatives)||data.alternatives.length!==2)throw Object.assign(new Error('Invalid alternatives'),{code:'invalid_alternatives'});
   const alternatives=data.alternatives.map(value=>({...validateRecipe(value,input.householdSize),id:`swap-${randomUUID()}`,day}));

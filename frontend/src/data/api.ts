@@ -89,6 +89,8 @@ export async function readWeek(
     weekStart,
     householdSize: result.plan.household_size,
     revision: result.plan.revision,
+    useUp: result.plan.use_up ?? "",
+    notes: result.plan.notes ?? "",
     meals: result.meals,
     groceries: result.groceryItems,
   };

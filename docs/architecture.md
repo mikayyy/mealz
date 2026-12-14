@@ -16,6 +16,8 @@ The canonical Profile belongs to a household in `profiles`, uniquely keyed by `(
 
 Since v0.23.5 the Profile also owns the household's food rules: `never_use`, `avoid` and `stores` (text arrays). `foodRulesInstruction` in `api/_lib/profile.ts` turns them into prompt text for ideas, recipes, swaps and the Friday prep; no prompt hardcodes them. When a caller sends no value (an older client) the server uses the old defaults for prompts and leaves the stored columns untouched on save; an empty list means "none".
 
+Since v0.24.0 every recipe and swap prompt also carries one fixed "how we shop" guide (`SHOPPING_GUIDE` in `api/_lib/shopping-guide.ts`), and each recipe in a week is told the week's other dinners (`weekContext`). Recipes are still generated in parallel, one request per dinner; the shared guide and week list are what keep them consistent. The guide mirrors the grocery `PACKAGES` in `shopping-logic.js`, which remain the safety net.
+
 ## Week identity
 
 A Mealz week always runs Monday through Sunday. New work should pass an explicit `week_start` (`YYYY-MM-DD`) whenever reading or writing a saved plan. Avoid adding new flows that mean “latest active plan.” The legacy boot hydration still supports that fallback for compatibility and should be removed once all boot state is week-explicit.

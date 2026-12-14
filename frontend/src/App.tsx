@@ -8,6 +8,7 @@ import { RecipePage } from "./pages/RecipePage";
 import { GroceriesPage } from "./pages/GroceriesPage";
 import { ConflictExamplePage } from "./pages/ConflictExamplePage";
 import { PlanPage } from "./pages/PlanPage";
+import { SwapPage } from "./pages/SwapPage";
 import { AccountPanel } from "./components/AccountPanel";
 import { useMealz } from "./data/MealzProvider";
 
@@ -56,6 +57,10 @@ function Shell() {
             <Route path="/weeks/:weekStart" element={<WeekLayout />}>
               <Route path="meals" element={<MealsPage />} />
               <Route path="groceries" element={<GroceriesPage />} />
+              <Route
+                path="swap/:mealId"
+                element={<SwapPage key={pathname} />}
+              />
               <Route
                 path="recipes/:mealId"
                 element={<RecipePage key={pathname} />}
