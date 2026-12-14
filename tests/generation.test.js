@@ -161,3 +161,36 @@ test('retry dates, network failures and cancellation use the bounded policy',asy
     await flush();budget.cancel();await rejected;t.mock.timers.tick(10000);await flush();assert.equal(f.ai().length,1);
   });
 });
+
+test('every recipe in a week gets the same shopping guide and knows the other dinners',async t=>{
+  const f=setup(t);f.req.body.days=['Monday','Wednesday','Friday'];
+  f.req.body.selectedIdeas=[{id:'a',title:'Thai green curry',description:'With coconut milk'},{id:'b',title:'Cilantro lime chicken'},{id:'c',title:'Black bean tacos'}];
+  await expand(f.req,f.res);
+  assert.equal(f.res.code,200);
+  const prompts=f.ai().map(x=>JSON.parse(x.options.body).input);
+  assert.equal(prompts.length,3);
+  const guide=/How this household shops[^]*Do not list water or ice as ingredients\./;
+  const guides=prompts.map(p=>p.match(guide)?.[0]);
+  assert.ok(guides[0]);assert.ok(guides.every(g=>g===guides[0]),'identical guide in every recipe');
+  const curry=prompts.find(p=>p.includes('Selected meal: Thai green curry'));
+  assert.match(curry,/Other dinners this week: Wednesday: Cilantro lime chicken; Friday: Black bean tacos\./);
+  assert.doesNotMatch(curry.split('Other dinners this week:')[1],/Thai green curry/);
+  assert.match(curry,/13\.5 oz can of full-fat coconut milk/);
+});
+
+test('a single-dinner week and swaps get the guide without a week list',async t=>{
+  await t.test('single dinner',async t=>{
+    const f=setup(t);
+    await expand(f.req,f.res);
+    const [prompt]=f.ai().map(x=>JSON.parse(x.options.body).input);
+    assert.match(prompt,/How this household shops/);assert.doesNotMatch(prompt,/Other dinners this week/);
+  });
+  await t.test('swap',async t=>{
+    const s=setup(t);
+    s.setIntercept(async url=>url.hostname==='api.openai.com'?generated({alternatives:[{...meal,id:'x'},{...meal,id:'y',title:'Other'}]}):null);
+    s.req.body={...body,meal:{title:'Rice dinner',day:'Monday'},otherMeals:[{title:'Tacos',day:'Tuesday'}]};
+    await swap(s.req,s.res);
+    assert.equal(s.res.code,200);
+    assert.match(JSON.parse(s.ai()[0].options.body).input,/How this household shops/);
+  });
+});
