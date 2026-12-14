@@ -36,7 +36,7 @@ Added the collapsible Sundries section with weekly purchase intent. See the
 
 ## Proposed next release
 
-### v0.24.0 — a week of recipes that shop well together (proposed)
+### v0.24.0 — a week of recipes that shop well together (release candidate)
 
 Outcome: recipes in a week agree on ingredient forms before the grocery list
 has to reconcile them.
@@ -51,6 +51,7 @@ has to reconcile them.
 - Keep the grocery rules as the safety net, and read the guide from the same
   preference list so one edit changes both.
 - Measure: rerun the saved-week audit and count rows the rules had to merge.
+- Built 2026-12-14 (Mike approved): `api/_lib/shopping-guide.ts` adds the guide and the week's other dinners to every recipe prompt, and the guide to swaps. The guide is a fixed text that mirrors `PACKAGES` in `shopping-logic.js` rather than being generated from it; reading both from one list is still open.
 
 ## React + TypeScript rebuild investigation
 

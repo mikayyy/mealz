@@ -87,11 +87,16 @@ without a rebuild. Manual rows always show. Other renamed rows (for example
 "extra-virgin olive oil") pick up their merged name the next time the week is
 rebuilt.
 
-## Planned next step
+## Recipes start out shopping-friendly (v0.24.0)
 
-Proposed for v0.24.0: give every recipe request in a week the same "how we
-shop" guide so recipes agree on ingredient forms from the start. The merge
-rules here stay as the safety net. See the [roadmap](roadmap.md).
+Every recipe request in a week, and every swap, carries the same "how we
+shop" guide from `api/_lib/shopping-guide.ts`: one store product per
+ingredient, no "or" choices, the package sizes in the table above, soy sauce
+over tamari, whole-count produce, no water or ice, and the always-at-home
+staples. Each recipe also gets the week's other dinners, so recipes written in
+parallel use the same names and finish open packages. The merge rules here
+stay as the safety net. When you change `PACKAGES`, change the guide too. See
+the [roadmap](roadmap.md).
 
 ## Grocery screen
 

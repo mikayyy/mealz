@@ -8,13 +8,14 @@ Current stack: Vercel, OpenAI Responses API, Supabase, and GitHub.
 
 ## Current release
 
-**v0.23.5** (release candidate; unreleased) — Your food rules live on the profile, and a few security gaps close.
+**v0.24.0** (release candidate; unreleased) — A week of recipes that shop well together.
 
-- Profile has never use, avoid when you can, and where you shop. Every AI prompt reads them; existing profiles start with the old hardcoded rules, so meals do not change until you edit them.
-- Profile text is escaped, the site sends a Content-Security-Policy, and quick login turns off after 10 wrong codes in a row.
-- Needs migration `20261208190000_profile_food_rules.sql` applied before deploy.
+- Every recipe and swap gets the same "how we shop" guide (one store product per ingredient, the household's package sizes, soy sauce over tamari, no water or ice), and each recipe sees the week's other dinners so ingredients line up.
+- No database change. The grocery merge rules stay as the safety net.
 
-Also live: **v0.23.4** (deployed 2026-12-08) — slim top bar and account menu, week bar with a meals | groceries switch, pinned grocery count bar, day-aware dashboard.
+Also live: **v0.23.5** (deployed 2026-12-09) — food rules on the profile (never use, avoid, stores), escaped profile text, Content-Security-Policy, quick-login lockout after 10 wrong codes.
+
+Earlier: **v0.23.4** (deployed 2026-12-08) — slim top bar and account menu, week bar with a meals | groceries switch, pinned grocery count bar, day-aware dashboard.
 
 Earlier: **v0.23.3** (deployed 2026-12-08) — Back and Forward stay inside Mealz, no zoom on text fields, reliable Undo deletes, and "plan this week".
 
@@ -32,7 +33,10 @@ Preview deployments use their own Supabase project, never production data: see [
 
 ## Changelog (recent)
 
-### v0.23.5 — profile food rules and security (release candidate)
+### v0.24.0 — recipes that shop well together (release candidate)
+- One "how we shop" guide in every recipe and swap prompt; each recipe sees the week's other dinners.
+
+### v0.23.5 — profile food rules and security (deployed 2026-12-09)
 - Never use / avoid / stores on the profile drive every prompt; escaped profile text; CSP header; quick-login lockout after 10 wrong codes.
 
 ### v0.23.4 — grocery and dashboard layout (deployed 2026-12-08)
