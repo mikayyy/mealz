@@ -13,6 +13,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
+    public code = "",
   ) {
     super(message);
   }
@@ -21,6 +22,7 @@ export async function json(
   path: string,
   token?: string,
   init: RequestInit = {},
+  timeoutMs = 12000,
 ): Promise<unknown> {
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -32,16 +34,26 @@ export async function json(
     // application's Bearer token. Never send that cookie across origins.
     credentials: "same-origin",
     cache: "no-store",
-    signal: AbortSignal.timeout(12000),
+    signal: init.signal
+      ? AbortSignal.any([init.signal, AbortSignal.timeout(timeoutMs)])
+      : AbortSignal.timeout(timeoutMs),
   });
-  const value: unknown = await response.json();
+  // A gateway timeout answers with HTML, not JSON.
+  const body = await response.text();
+  let value: unknown = {};
+  try {
+    value = body ? JSON.parse(body) : {};
+  } catch {
+    if (response.ok) throw new Error("Mealz received an invalid response.");
+  }
   if (!response.ok) {
     const v = record(value);
     throw new ApiError(
       typeof v.error === "string"
         ? v.error
-        : "Mealz could not complete this request.",
+        : `Mealz could not complete this request (${response.status}).`,
       response.status,
+      typeof v.code === "string" ? v.code : "",
     );
   }
   return value;

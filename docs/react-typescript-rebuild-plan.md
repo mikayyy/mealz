@@ -54,8 +54,8 @@ Existing architecture notes sometimes retain .js backend paths even though backe
 - [ ] Household create/join, owner invitation rotation, member/owner controls.
 - [ ] Shared profile: household size, dietary preferences, equipment; conflict warnings.
 - [ ] Monday–Sunday week dashboard, current/next/past week access, explicit week_start.
-- [ ] Session draft capture across profile/planning navigation.
-- [ ] Prepared ideas, generated ideas, selection counts, refresh, recipe expansion.
+- [ ] Session draft capture across profile/planning navigation. *(Planning part built 2026-12-14: the draft, ideas, picks, and unsaved recipes survive a reload. Profile part waits for the profile screen.)*
+- [ ] Prepared ideas, generated ideas, selection counts, refresh, recipe expansion. *(Built 2026-12-14 at `/plan/:weekStart`; mocked browser tests pass; hosted check with real AI pending.)*
 - [ ] Saved meals, recipe wording/quantities/instructions, kid options, recipe checkboxes.
 - [ ] Meal swapping, cancellation behavior, make-again feedback.
 - [ ] Consolidated groceries; add/edit/delete/check-off; preserved manual changes and deletion choices.
@@ -63,7 +63,7 @@ Existing architecture notes sometimes retain .js backend paths even though backe
 - [ ] Loading, empty, error, retry, expired-session, and account-switch behavior.
 - [ ] Mobile navigation, focus, keyboard access, reduced motion, and scroll behavior.
 - [ ] Profile food rules: never use, avoid when you can, where you shop (v0.23.5).
-- [ ] Plan the current week when it is empty; Undo a grocery delete for 5 seconds (v0.23.3).
+- [ ] Plan the current week when it is empty *(built 2026-12-14: plan card on the weeks screen)*; Undo a grocery delete for 5 seconds (v0.23.3).
 - [ ] Account menu with confirmed sign-out; week bar with meals | groceries switch; pinned grocery count bar (v0.23.4).
 - [ ] Quick-login lockout: a `forget: true` answer drops the remembered account and shows sign-in (v0.23.5).
 - [ ] Works under the production CSP in `vercel.json` (v0.23.5).
@@ -402,3 +402,14 @@ Existing backend transaction debt and strictness gaps should be tracked separate
 - Found: two accidental checks (black beans 0.4 s after avocado, bell pepper 1.2 s after broccoli), confirmed by Mike. A checked row jumped to the bottom of its section at once, so the next row slid under his finger.
 - Fix: rows keep the order they had when the list opened; a checked item moves down the next time the list opens. Tap feedback is a short fade and strike-through, skipped under reduced motion. Mike suggested an animation; an animation alone would still move rows under the finger, so the rows stay put and the animation is only feedback.
 - Validation: 9 frontend unit tests and 7 served-build browser tests, including a new "rows stay put" test.
+
+### 2026-12-14 — Stage 3 begins: plan a week in React (Claude)
+- Mike said to move ahead with the roadmap. Stage 3 starts with planning and generation, the largest piece left.
+- New `/plan/:weekStart` screen, reached from a "Plan this week / next week" card on the weeks screen (or "Plan this week again" on a saved week). It follows the current app: the same week rule (this week Monday–Thursday, next week from Friday), days, use-up and notes, the same idea counts (6, or days + 2 up to 9), prepared ideas when there are no weekly overrides, "show different ideas" naming the previous set, picks mapped to days in the order they're made, then recipes and the v0.23.0 whole-week save.
+- Uses the existing routes unchanged: `/api/profile`, `/api/pregenerated-ideas`, `/api/generate-ideas`, `/api/expand-meals`, `/api/plan` (POST). No backend or schema change.
+- Saving: recipes are kept on the device until the save succeeds, so "Save my week" never writes new recipes, and a retry reuses the same request key (the server replays a save that already landed). If someone else in the household saved the week meanwhile (409 `WEEK_CONFLICT`), nothing is replaced until the user taps "Replace it with my dinners", which reads the current revision and saves with a new key. "Keep theirs" leaves the week alone.
+- The draft (days, notes, ideas, picks, unsaved recipes) is stored under the account's private storage prefix, so signing out removes it. Planning needs a connection; the downloaded (offline) copy says so and groceries keep working.
+- Sample mode has an on-device planner with canned ideas, so the demo covers the whole flow without calling the API.
+- Also: API errors from a gateway (HTML body, e.g. a Vercel 504) no longer surface as a JSON parse error; generation calls get a 58 s client timeout instead of 12 s.
+- Not yet in React: meal swap, make-again feedback, profile and household editing. Those are next in Stage 3.
+- Validation: 12 frontend unit tests (3 new) and 9 served-build browser tests (2 new: sample-mode planning with no API calls; connected planning covering the profile payload, different ideas, day order, a gateway-timeout save retry with the same key after reload, and the replace-only-when-asked conflict path).

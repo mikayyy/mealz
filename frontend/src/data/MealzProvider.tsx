@@ -2,6 +2,7 @@ import {
   createContext,
   useEffect,
   useContext,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -28,6 +29,23 @@ import {
   type Snapshot,
   type Scope,
 } from "./offline";
+import { livePlanner, samplePlanner, type Planner } from "./planning";
+import { weeks as weekLogic } from "../domain/legacy";
+
+// This week, next week, then earlier weeks newest first.
+function orderWeeks(list: SavedWeek[]) {
+  const rank = (start: string) =>
+    start === weekLogic.currentWeekStart()
+      ? 0
+      : start === weekLogic.nextWeekStart()
+        ? 1
+        : 2;
+  return [...list].sort(
+    (a, b) =>
+      rank(a.weekStart) - rank(b.weekStart) ||
+      b.weekStart.localeCompare(a.weekStart),
+  );
+}
 
 // Show queued taps on top of a freshly downloaded week.
 function overlay(snapshot: Snapshot, pending: Pending[]): Snapshot {
@@ -100,6 +118,10 @@ interface MealzState {
   /** A queued tap whose item or week no longer exists, waiting for a choice. */
   review: ShoppingConflict | null;
   snapshot: Snapshot | null;
+  /** Plans new weeks; null while signed out, loading, or offline. */
+  planner: Planner | null;
+  /** Put a freshly saved week on this device and on screen. */
+  storeWeek: (week: SavedWeek) => void;
   resolveReview: (choice: "keep_mine" | "use_household") => void;
   setGrocery: (
     week: string,
@@ -529,6 +551,38 @@ export function MealzProvider({ children }: { children: ReactNode }) {
       /* No persistence in this browser. */
     }
   }
+  const plannerHousehold = snapshot?.scope.householdId ?? "";
+  const planner = useMemo<Planner | null>(() => {
+    if (mode === "demo") return samplePlanner();
+    if (mode !== "live" || !plannerHousehold) return null;
+    return livePlanner(async () => {
+      const session = client.current
+        ? (await client.current.auth.getSession()).data.session
+        : null;
+      if (!session) throw new Error("Please sign in again.");
+      return session.access_token;
+    }, plannerHousehold);
+  }, [mode, plannerHousehold]);
+  function storeWeek(week: SavedWeek) {
+    const snap = current.current;
+    if (!snap) return;
+    const next: Snapshot = {
+      ...snap,
+      savedAt: Date.now(),
+      weeks: orderWeeks([
+        ...snap.weeks.filter((w) => w.weekStart !== week.weekStart),
+        week,
+      ]),
+    };
+    try {
+      persist(localStorage, next);
+    } catch {
+      setError(
+        "Your week was saved, but this browser could not keep an offline copy.",
+      );
+    }
+    publish(next);
+  }
   function setGrocery(
     week: string,
     item: string,
@@ -561,6 +615,8 @@ export function MealzProvider({ children }: { children: ReactNode }) {
         pendingCount: snapshot?.pending.length ?? 0,
         review,
         snapshot,
+        planner,
+        storeWeek,
         resolveReview,
         setGrocery,
         connect,

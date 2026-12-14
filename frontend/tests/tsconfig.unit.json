@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": "..",
+    "paths": {
+      "@mealz/week-logic": ["../shared-logic.js"],
+      "@mealz/shopping-logic": ["../shopping-logic.js"]
+    }
+  }
+}

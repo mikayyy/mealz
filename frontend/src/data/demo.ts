@@ -227,3 +227,8 @@ export function createDemoWeeks(): SavedWeek[] {
     },
   );
 }
+
+/** Recipe templates the sample planner reuses; never sent anywhere. */
+export function sampleMeals(): Meal[] {
+  return structuredClone(meals);
+}
