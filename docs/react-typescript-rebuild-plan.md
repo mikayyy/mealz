@@ -444,3 +444,4 @@ Existing backend transaction debt and strictness gaps should be tracked separate
 - Remembered accounts use the same `localStorage` key as the current app, so switching clients keeps them.
 - Not verified on a host yet: real email links (needs the React preview origin in the preview project's Auth redirect URLs) and quick login against the preview database.
 - Validation: 17 frontend unit tests (3 new for remembered accounts and email-link parsing) and 18 served-build browser tests (5 new: sign-up and reset request; reset link to new password; expired link message; quick-login setup, wrong and right code, reauth before password change, turn off; lockout forgets the account).
+- Hosted test, first finding (Mike): Tuesday's home screen offered only this week. The weeks screen now always shows this week and next week, like the current app: a plan card for an empty one, "Plan … again" on a saved one. Next week leads Friday to Sunday.

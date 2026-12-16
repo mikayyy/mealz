@@ -125,7 +125,7 @@ test("a new account creates a household, sets up its profile, and the owner can 
   await page.getByRole("button", { name: "Save profile" }).click();
   await expect(
     page.getByRole("link", { name: /^Plan (this|next) week$/ }),
-  ).toBeVisible();
+  ).toHaveCount(2);
   expect(profiles[0]).toEqual({
     householdSize: 3,
     adults: 2,

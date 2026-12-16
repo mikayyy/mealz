@@ -14,6 +14,10 @@ test("sample mode plans a week on the device without calling the API", async ({
       api.push(request.url());
   });
   await page.goto("/");
+  // Both upcoming weeks can be planned again, not just the one in focus.
+  await expect(
+    page.getByRole("link", { name: /Plan next week again/ }),
+  ).toBeVisible();
   await page.getByRole("link", { name: /Plan this week again/ }).click();
   await expect(page.getByRole("heading", { name: /^Plan / })).toBeVisible();
   for (const day of [
@@ -238,7 +242,10 @@ test("connected planning sends the profile, retries a save without new recipes, 
   });
   await signIn(page);
   await expect(page.getByText("Planning household · preview")).toBeVisible();
-  const plan = page.getByRole("link", { name: /^Plan (this|next) week$/ });
+  // With nothing saved, both this week and next week offer a plan card.
+  const plans = page.getByRole("link", { name: /^Plan (this|next) week$/ });
+  await expect(plans).toHaveCount(2);
+  const plan = plans.first();
   target = (await plan.getAttribute("href"))!.split("/").pop()!;
   await plan.click();
   await expect(

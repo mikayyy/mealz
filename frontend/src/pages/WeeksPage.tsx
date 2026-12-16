@@ -12,30 +12,69 @@ function eyebrow(start: string) {
 
 export function WeeksPage() {
   const { savedWeeks, planner } = useMealz();
-  const target = planningWeekStart();
-  const planned = savedWeeks.some((week) => week.weekStart === target);
-  const planCard =
-    planner && !planned ? (
-      <article className="card plan-card">
-        <p className="eyebrow">{eyebrow(target)}</p>
-        <h2>{weekLabel(target)}</h2>
-        <p className="muted">
-          Nothing planned yet. Pick your days and dinners.
-        </p>
-        <Link className="button primary" to={`/plan/${target}`}>
-          Plan {eyebrow(target).toLowerCase()}
+  const current = weeks.currentWeekStart();
+  const next = weeks.nextWeekStart();
+  // Friday to Sunday, next week leads; Monday to Thursday, this week does.
+  const upcoming =
+    planningWeekStart() === next ? [next, current] : [current, next];
+  const planCard = (start: string) => (
+    <article className="card plan-card" key={`plan-${start}`}>
+      <p className="eyebrow">{eyebrow(start)}</p>
+      <h2>{weekLabel(start)}</h2>
+      <p className="muted">Nothing planned yet. Pick your days and dinners.</p>
+      <Link className="button primary" to={`/plan/${start}`}>
+        Plan {eyebrow(start).toLowerCase()}
+      </Link>
+    </article>
+  );
+  const weekCard = (week: (typeof savedWeeks)[number]) => (
+    <article className="card week-card" key={week.id}>
+      <p className="eyebrow">{eyebrow(week.weekStart)}</p>
+      <h2>{weekLabel(week.weekStart)}</h2>
+      <p className="muted">
+        {week.meals.length} dinners · {week.householdSize} people
+      </p>
+      <ul className="week-preview">
+        {week.meals.map((meal) => (
+          <li key={meal.id}>
+            <span>{meal.day.slice(0, 3)}</span>
+            {meal.title}
+          </li>
+        ))}
+      </ul>
+      <div className="card-actions">
+        <Link className="button primary" to={`/weeks/${week.weekStart}/meals`}>
+          See meals <span aria-hidden="true">↗</span>
         </Link>
-      </article>
-    ) : null;
-  if (!savedWeeks.length)
+        <Link
+          className="button secondary"
+          to={`/weeks/${week.weekStart}/groceries`}
+        >
+          Groceries
+        </Link>
+      </div>
+      {planner && upcoming.includes(week.weekStart) ? (
+        <Link className="replan-link" to={`/plan/${week.weekStart}`}>
+          Plan {eyebrow(week.weekStart).toLowerCase()} again
+        </Link>
+      ) : null}
+    </article>
+  );
+  const cards = [
+    ...upcoming.flatMap((start) => {
+      const week = savedWeeks.find((w) => w.weekStart === start);
+      if (week) return [weekCard(week)];
+      return planner ? [planCard(start)] : [];
+    }),
+    ...savedWeeks.filter((w) => !upcoming.includes(w.weekStart)).map(weekCard),
+  ];
+  if (!savedWeeks.length && !planner)
     return (
       <section>
         <h1>No saved weeks yet</h1>
-        {planCard ?? (
-          <p className="muted">
-            Reconnect to plan your first week. Your weeks will show here.
-          </p>
-        )}
+        <p className="muted">
+          Reconnect to plan your first week. Your weeks will show here.
+        </p>
       </section>
     );
   return (
@@ -50,45 +89,7 @@ export function WeeksPage() {
           Your dinners and shopping, together in one place.
         </p>
       </div>
-      <div className="week-grid">
-        {planCard}
-        {savedWeeks.map((week) => (
-          <article className="card week-card" key={week.id}>
-            <p className="eyebrow">{eyebrow(week.weekStart)}</p>
-            <h2>{weekLabel(week.weekStart)}</h2>
-            <p className="muted">
-              {week.meals.length} dinners · {week.householdSize} people
-            </p>
-            <ul className="week-preview">
-              {week.meals.map((meal) => (
-                <li key={meal.id}>
-                  <span>{meal.day.slice(0, 3)}</span>
-                  {meal.title}
-                </li>
-              ))}
-            </ul>
-            <div className="card-actions">
-              <Link
-                className="button primary"
-                to={`/weeks/${week.weekStart}/meals`}
-              >
-                See meals <span aria-hidden="true">↗</span>
-              </Link>
-              <Link
-                className="button secondary"
-                to={`/weeks/${week.weekStart}/groceries`}
-              >
-                Groceries
-              </Link>
-            </div>
-            {planner && week.weekStart === target ? (
-              <Link className="replan-link" to={`/plan/${target}`}>
-                Plan this week again
-              </Link>
-            ) : null}
-          </article>
-        ))}
-      </div>
+      <div className="week-grid">{cards}</div>
     </>
   );
 }
