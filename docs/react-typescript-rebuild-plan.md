@@ -49,8 +49,8 @@ Existing architecture notes sometimes retain .js backend paths even though backe
 
 ### Feature parity checklist
 
-- [ ] Password sign-in, signup/confirmation, password recovery/change, sign-out.
-- [ ] Remembered accounts, trusted-device PIN setup/unlock/update/revoke; sensitive-action reauthentication.
+- [ ] Password sign-in, signup/confirmation, password recovery/change, sign-out. *(Built 2026-12-16: create account, reset by email, the email link opens a new-password screen, change password on the Household screen. Email links still need the React preview origin in the preview Supabase redirect list before a hosted check.)*
+- [ ] Remembered accounts, trusted-device PIN setup/unlock/update/revoke; sensitive-action reauthentication. *(Built 2026-12-16: shares the current app's `mealz:quick-login:v1` storage, so a phone that already has quick login keeps it; a PIN session asks for the password before a password change.)*
 - [ ] Household create/join, owner invitation rotation, member/owner controls. *(Built 2026-12-14: setup screen for an account with no household; Household screen with the owner's new-code button. Member removal is not in either app.)*
 - [ ] Shared profile: household size, dietary preferences, equipment; conflict warnings. *(Built 2026-12-14 at `/profile`; use-up conflict warning on the plan screen.)*
 - [ ] Monday–Sunday week dashboard, current/next/past week access, explicit week_start.
@@ -65,7 +65,7 @@ Existing architecture notes sometimes retain .js backend paths even though backe
 - [ ] Profile food rules: never use, avoid when you can, where you shop (v0.23.5). *(Built 2026-12-14.)*
 - [ ] Plan the current week when it is empty *(built 2026-12-14: plan card on the weeks screen)*; Undo a grocery delete for 5 seconds (v0.23.3).
 - [ ] Account menu with confirmed sign-out; week bar with meals | groceries switch; pinned grocery count bar (v0.23.4).
-- [ ] Quick-login lockout: a `forget: true` answer drops the remembered account and shows sign-in (v0.23.5).
+- [ ] Quick-login lockout: a `forget: true` answer drops the remembered account and shows sign-in (v0.23.5). *(Built 2026-12-16; mocked browser test.)*
 - [ ] Works under the production CSP in `vercel.json` (v0.23.5).
 - [ ] New offline behavior as separately agreed below.
 
@@ -432,3 +432,15 @@ Existing backend transaction debt and strictness gaps should be tracked separate
 - Banner and sign-in copy no longer say the preview is read-only.
 - Not yet in React: account flows (signup, password recovery/change, remembered accounts and PIN), member removal (not in the current app either).
 - Validation: 14 frontend unit tests (1 new) and 13 served-build browser tests (2 new: sample profile edits flow into planning with no API calls; a new account creates a household, sets up its profile with the exact payload, and the owner replaces the invitation code).
+
+### 2026-12-16 — Stage 3: sign-in, passwords and quick login (Claude)
+- Mike said to go ahead with the account flows.
+- Sign-in screen: "Who's planning?" lists remembered accounts on this device; tapping one asks for the 4-digit code (`/api/quick-login` unlock, then `verifyOtp` with the returned token hash). Links to create an account, reset a password, and the sample household.
+- Create account uses `signUp` with the app's own address as the email redirect, then says to check email (or opens directly if the project doesn't require confirmation).
+- Reset sends `resetPasswordForEmail`. Supabase email links put the session (or an error such as an expired link) in the URL hash; the provider reads that before the router does, cleans the URL, and opens "Choose a password" for a recovery link.
+- After a password sign-in on a device that doesn't remember the account, Mealz offers "Make this device yours?" (name + code twice, or "Not now").
+- Household screen gains "Sign-in on this device": set or change password, set up or change the quick-login code, turn quick login off. A session opened with a code must confirm the current password before changing it, like the current app.
+- Ten wrong codes: the server answers `forget: true`, the device drops the account and shows sign-in.
+- Remembered accounts use the same `localStorage` key as the current app, so switching clients keeps them.
+- Not verified on a host yet: real email links (needs the React preview origin in the preview project's Auth redirect URLs) and quick login against the preview database.
+- Validation: 17 frontend unit tests (3 new for remembered accounts and email-link parsing) and 18 served-build browser tests (5 new: sign-up and reset request; reset link to new password; expired link message; quick-login setup, wrong and right code, reauth before password change, turn off; lockout forgets the account).

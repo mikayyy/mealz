@@ -12,7 +12,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test:browser": "playwright test",
-    "test:unit": "TSX_TSCONFIG_PATH=tests/tsconfig.unit.json node --import tsx --test tests/offline.unit.ts tests/planning.unit.ts"
+    "test:unit": "TSX_TSCONFIG_PATH=tests/tsconfig.unit.json node --import tsx --test tests/offline.unit.ts tests/planning.unit.ts tests/quick.unit.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.116.0",

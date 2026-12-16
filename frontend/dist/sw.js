@@ -1,8 +1,8 @@
 
-const CACHE = 'mealz-react-shell-11cbab5cb82f';
+const CACHE = 'mealz-react-shell-379c6936a1fe';
 const ROOT = self.registration.scope;
 const INDEX = new URL('index.html', ROOT).href;
-const ASSETS = ["assets/index-C_Ph9SY1.js","assets/dist-KkiKt_7o.js","assets/index-C8WgNlcN.css"].map(path => new URL(path, ROOT).href);
+const ASSETS = ["assets/index-CdTSj67a.js","assets/dist-KkiKt_7o.js","assets/index-CfWfcxRo.css"].map(path => new URL(path, ROOT).href);
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([INDEX, ...ASSETS])).then(() => self.skipWaiting()));
 });
