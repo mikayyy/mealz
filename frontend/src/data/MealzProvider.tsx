@@ -31,6 +31,24 @@ import {
   type Scope,
 } from "./offline";
 import { livePlanner, samplePlanner, type Planner } from "./planning";
+import {
+  forget,
+  QUICK_UNLOCK_KEY,
+  QuickLoginError,
+  readAuthHash,
+  readRemembered,
+  remember,
+  revoke,
+  setup,
+  unlock,
+  type RememberedAccount,
+} from "./quick";
+
+// An email link (sign-up confirmation or password reset) lands with the
+// session in the hash. Take it before the router reads the hash as a route.
+const linkFromEmail = readAuthHash(location.hash);
+if (linkFromEmail)
+  history.replaceState(null, "", `${location.pathname}${location.search}#/`);
 import { weeks as weekLogic } from "../domain/legacy";
 
 // This week, next week, then earlier weeks newest first.
@@ -109,8 +127,36 @@ const message = (error: unknown) =>
     : "Mealz could not connect. Try again.";
 interface MealzState {
   savedWeeks: SavedWeek[];
-  /** setup: signed in, but the account has no household yet. */
-  mode: "demo" | "signin" | "loading" | "live" | "offline" | "setup";
+  /**
+   * setup: signed in, but the account has no household yet.
+   * password: opened from a reset link; a new password comes first.
+   */
+  mode:
+    | "demo"
+    | "signin"
+    | "loading"
+    | "live"
+    | "offline"
+    | "setup"
+    | "password";
+  /** Accounts remembered on this device for quick PIN unlock. */
+  remembered: RememberedAccount[];
+  /** Just signed in with a password on a device that doesn't remember it. */
+  offerQuick: boolean;
+  dismissQuickOffer: () => void;
+  /** This tab's session came from a PIN, so sensitive changes need the password. */
+  unlockedWithPin: boolean;
+  signUp: (email: string, password: string) => Promise<"open" | "confirm">;
+  sendReset: (email: string) => Promise<void>;
+  /** Set a new password (after a reset link, or from the household screen). */
+  setPassword: (password: string) => Promise<void>;
+  reauthenticate: (password: string) => Promise<void>;
+  unlockQuick: (userId: string, pin: string) => Promise<void>;
+  setupQuick: (label: string, pin: string) => Promise<void>;
+  /** Turn quick login off for this account on this device. */
+  revokeQuick: () => Promise<void>;
+  forgetRemembered: (userId: string) => void;
+  userId: string;
   /** The signed-in member's role and the invitation code's last 4 characters. */
   household: { role: "owner" | "member"; codeHint: string } | null;
   /** Create or join a household (setup), or replace the invitation code. */
@@ -156,8 +202,20 @@ export function MealzProvider({ children }: { children: ReactNode }) {
   );
   const current = useRef(snapshot);
   const [mode, setMode] = useState<MealzState["mode"]>(() =>
-    preferredLive() ? "signin" : "demo",
+    linkFromEmail ? "loading" : preferredLive() ? "signin" : "demo",
   );
+  const [remembered, setRemembered] = useState<RememberedAccount[]>(() =>
+    readRemembered(localStorage),
+  );
+  const [offerQuick, setOfferQuick] = useState(false);
+  const [unlockedWithPin, setUnlockedWithPin] = useState(() => {
+    try {
+      return sessionStorage.getItem(QUICK_UNLOCK_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [userId, setUserId] = useState("");
   const [error, setError] = useState(""),
     [householdName, setHouseholdName] = useState(""),
     [email, setEmail] = useState(""),
@@ -232,6 +290,8 @@ export function MealzProvider({ children }: { children: ReactNode }) {
     setHouseholdName("");
     setEmail("");
     setHome(null);
+    setUserId("");
+    setOfferQuick(false);
   }
   // Send queued check-offs to the household. Serialized in this tab, and across
   // tabs with a Web Lock where the browser has one; each tab persists every tap
@@ -394,6 +454,7 @@ export function MealzProvider({ children }: { children: ReactNode }) {
     setMode("loading");
     setError("");
     activeUser.current = session.user.id;
+    setUserId(session.user.id);
     if (!navigator.onLine) {
       const raw = localStorage.getItem(LAST_SCOPE);
       if (!raw)
@@ -520,6 +581,163 @@ export function MealzProvider({ children }: { children: ReactNode }) {
       setMode("signin");
     }
   }
+  function markPin(on: boolean) {
+    setUnlockedWithPin(on);
+    try {
+      if (on) sessionStorage.setItem(QUICK_UNLOCK_KEY, "1");
+      else sessionStorage.removeItem(QUICK_UNLOCK_KEY);
+    } catch {
+      /* Best effort; the server still checks the password. */
+    }
+  }
+  function preferLive() {
+    try {
+      localStorage.setItem(MODE_KEY, "live");
+    } catch {
+      /* No persistence in this browser. */
+    }
+  }
+  async function currentSession() {
+    const sdk = client.current;
+    const session = sdk ? (await sdk.auth.getSession()).data.session : null;
+    if (!sdk || !session) throw new Error("Please sign in again.");
+    return { sdk, session };
+  }
+  useEffect(() => {
+    if (!linkFromEmail) return;
+    void (async () => {
+      preferLive();
+      if (linkFromEmail.kind === "error") {
+        setError(
+          `${linkFromEmail.message}. Request another link or sign in below.`,
+        );
+        setMode("signin");
+        return;
+      }
+      try {
+        const sdk = await getClient();
+        const result = await sdk.auth.setSession({
+          access_token: linkFromEmail.access,
+          refresh_token: linkFromEmail.refresh,
+        });
+        if (result.error || !result.data.session)
+          throw result.error ?? new Error("That link has expired.");
+        activeUser.current = result.data.session.user.id;
+        setUserId(result.data.session.user.id);
+        setEmail(result.data.session.user.email ?? "");
+        markPin(false);
+        if (linkFromEmail.recovery) setMode("password");
+        else await open(result.data.session, sdk);
+      } catch (cause) {
+        setError(`${message(cause)} Request another link or sign in below.`);
+        setMode("signin");
+      }
+    })();
+    // Runs once, for the link this page was opened with.
+  }, []);
+  async function signUp(address: string, password: string) {
+    const sdk = await getClient();
+    const result = await sdk.auth.signUp({
+      email: address,
+      password,
+      options: { emailRedirectTo: `${location.origin}${location.pathname}` },
+    });
+    if (result.error) throw result.error;
+    if (!result.data.session) return "confirm" as const;
+    preferLive();
+    markPin(false);
+    setOfferQuick(true);
+    setMode("loading");
+    try {
+      await open(result.data.session, sdk);
+    } catch (cause) {
+      setMode("signin");
+      throw cause;
+    }
+    return "open" as const;
+  }
+  async function sendReset(address: string) {
+    const sdk = await getClient();
+    const result = await sdk.auth.resetPasswordForEmail(address, {
+      redirectTo: `${location.origin}${location.pathname}`,
+    });
+    if (result.error) throw result.error;
+  }
+  async function setPassword(password: string) {
+    const { sdk, session } = await currentSession();
+    const result = await sdk.auth.updateUser({ password });
+    if (result.error) throw result.error;
+    if (mode === "password") {
+      setMode("loading");
+      await open(session, sdk);
+    }
+  }
+  async function reauthenticate(password: string) {
+    const { sdk, session } = await currentSession();
+    const result = await sdk.auth.signInWithPassword({
+      email: session.user.email ?? "",
+      password,
+    });
+    if (result.error) throw result.error;
+    markPin(false);
+  }
+  async function unlockQuick(user: string, pin: string) {
+    const account = readRemembered(localStorage).find((a) => a.userId === user);
+    if (!account) throw new Error("This account isn’t remembered here.");
+    try {
+      const tokenHash = await unlock(account, pin);
+      const sdk = await getClient();
+      const result = await sdk.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: "email",
+      });
+      if (result.error) throw result.error;
+      if (!result.data.session)
+        throw new Error("Quick login did not return a session.");
+      preferLive();
+      markPin(true);
+      setError("");
+      setMode("loading");
+      await open(result.data.session, sdk);
+    } catch (cause) {
+      setMode("signin");
+      if (cause instanceof QuickLoginError && cause.forget) {
+        forget(localStorage, user);
+        setRemembered(readRemembered(localStorage));
+      }
+      throw cause;
+    }
+  }
+  async function setupQuick(label: string, pin: string) {
+    const { session } = await currentSession();
+    const previous =
+      readRemembered(localStorage).find((a) => a.userId === session.user.id) ??
+      null;
+    const account = await setup(session.access_token, label, pin, previous);
+    remember(localStorage, account);
+    setRemembered(readRemembered(localStorage));
+    setOfferQuick(false);
+  }
+  async function revokeQuick() {
+    const { session } = await currentSession();
+    const account = readRemembered(localStorage).find(
+      (a) => a.userId === session.user.id,
+    );
+    if (!account) return;
+    try {
+      await revoke(session.access_token, account);
+    } finally {
+      forgetRemembered(session.user.id);
+    }
+  }
+  function forgetRemembered(user: string) {
+    try {
+      forget(localStorage, user);
+    } catch {
+      /* Nothing stored. */
+    }
+    setRemembered(readRemembered(localStorage));
+  }
   async function signIn(address: string, password: string) {
     setError("");
     setMode("loading");
@@ -532,6 +750,13 @@ export function MealzProvider({ children }: { children: ReactNode }) {
       if (result.error) throw result.error;
       if (!result.data.session)
         throw new Error("Sign-in did not return a session.");
+      preferLive();
+      markPin(false);
+      setOfferQuick(
+        !readRemembered(localStorage).some(
+          (a) => a.userId === result.data.session!.user.id,
+        ),
+      );
       await open(result.data.session, sdk);
     } catch (cause) {
       setError(message(cause));
@@ -539,6 +764,7 @@ export function MealzProvider({ children }: { children: ReactNode }) {
     }
   }
   async function signOut() {
+    markPin(false);
     epoch.current++;
     clearPrivate();
     activeUser.current = null;
@@ -672,6 +898,19 @@ export function MealzProvider({ children }: { children: ReactNode }) {
         updateWeek,
         household: home,
         manageHousehold: manage,
+        remembered,
+        offerQuick,
+        dismissQuickOffer: () => setOfferQuick(false),
+        unlockedWithPin,
+        signUp,
+        sendReset,
+        setPassword,
+        reauthenticate,
+        unlockQuick,
+        setupQuick,
+        revokeQuick,
+        forgetRemembered,
+        userId,
         resolveReview,
         setGrocery,
         connect,

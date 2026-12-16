@@ -14,6 +14,8 @@ export class ApiError extends Error {
     message: string,
     public status: number,
     public code = "",
+    /** The error response's JSON body. */
+    public details: Record<string, unknown> = {},
   ) {
     super(message);
   }
@@ -54,6 +56,7 @@ export async function json(
         : `Mealz could not complete this request (${response.status}).`,
       response.status,
       typeof v.code === "string" ? v.code : "",
+      v,
     );
   }
   return value;

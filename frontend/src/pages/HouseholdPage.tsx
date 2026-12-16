@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { useMealz } from "../data/MealzProvider";
 import { friendlyError } from "../data/planning";
+import { QuickSetupForm } from "../components/SignIn";
 
 // Signed-in account: the household, its invitation code, and the profile.
 export function HouseholdPage() {
@@ -85,7 +86,140 @@ export function HouseholdPage() {
       <Link className="button secondary" to="/profile">
         Edit profile
       </Link>
+      <SignInSettings />
     </section>
+  );
+}
+
+// Password and quick login for the signed-in person on this device.
+function SignInSettings() {
+  const {
+    remembered,
+    userId,
+    unlockedWithPin,
+    reauthenticate,
+    setPassword,
+    revokeQuick,
+  } = useMealz();
+  const quick = remembered.find((a) => a.userId === userId);
+  const [panel, setPanel] = useState<"" | "confirm" | "password" | "quick">("");
+  const [status, setStatus] = useState("");
+  const [working, setWorking] = useState(false);
+  async function run(task: () => Promise<string>) {
+    setWorking(true);
+    setStatus("Please wait…");
+    try {
+      setStatus(await task());
+    } catch (cause) {
+      setStatus(friendlyError(cause));
+    } finally {
+      setWorking(false);
+    }
+  }
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const value = String(new FormData(event.currentTarget).get("secret") ?? "");
+    if (panel === "confirm")
+      void run(async () => {
+        await reauthenticate(value);
+        setPanel("password");
+        return "";
+      });
+    else
+      void run(async () => {
+        await setPassword(value);
+        setPanel("");
+        return "Password saved.";
+      });
+  }
+  return (
+    <div className="card">
+      <h2>Sign-in on this device</h2>
+      {panel === "confirm" || panel === "password" ? (
+        <form onSubmit={submit}>
+          <label className="field">
+            <span>
+              {panel === "confirm"
+                ? "Current password (you opened Mealz with your code)"
+                : "New password (at least 8 characters)"}
+            </span>
+            <input
+              key={panel}
+              name="secret"
+              type="password"
+              required
+              minLength={panel === "password" ? 8 : 1}
+              maxLength={128}
+              autoComplete={
+                panel === "confirm" ? "current-password" : "new-password"
+              }
+            />
+          </label>
+          <div className="card-actions">
+            <button className="button primary" type="submit" disabled={working}>
+              {panel === "confirm" ? "Continue" : "Save password"}
+            </button>
+            <button
+              className="button secondary"
+              type="button"
+              onClick={() => {
+                setPanel("");
+                setStatus("");
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : panel === "quick" ? (
+        <QuickSetupForm
+          title={quick ? "Change your code" : "Set up quick login"}
+          onDone={() => {
+            setPanel("");
+            setStatus("Quick login saved.");
+          }}
+          onSkip={() => setPanel("")}
+        />
+      ) : (
+        <div className="plan-actions">
+          <button
+            className="button secondary"
+            onClick={() => {
+              setStatus("");
+              setPanel(unlockedWithPin ? "confirm" : "password");
+            }}
+          >
+            Set or change password
+          </button>
+          <button
+            className="button secondary"
+            onClick={() => {
+              setStatus("");
+              setPanel("quick");
+            }}
+          >
+            {quick ? "Change quick-login code" : "Set up quick login"}
+          </button>
+          {quick ? (
+            <button
+              className="link-button"
+              disabled={working}
+              onClick={() =>
+                void run(async () => {
+                  await revokeQuick();
+                  return "Quick login is off on this device.";
+                })
+              }
+            >
+              Turn off quick login on this device
+            </button>
+          ) : null}
+        </div>
+      )}
+      <p className="auth-status" role="status" aria-live="polite">
+        {status}
+      </p>
+    </div>
   );
 }
 

@@ -775,7 +775,8 @@ textarea {
   margin: 0;
 }
 .day-picker legend,
-.field span {
+.field > label,
+.field > span:not(.password-field) {
   font-weight: 600;
   font-size: 0.88rem;
   margin-bottom: 8px;
@@ -1040,4 +1041,67 @@ textarea {
   font-size: 0.8rem;
   font-weight: 500;
   margin-left: 8px;
+}
+
+/* Sign-in flows (Stage 3) */
+.signin form {
+  display: grid;
+  gap: 12px;
+}
+.signin .field input,
+.quick-setup .field input,
+.password-field input {
+  font-size: 16px;
+}
+.password-field {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.password-field input {
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  background: #fffefa;
+}
+.pin-input {
+  letter-spacing: 0.4em;
+  max-width: 9em;
+}
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 12px;
+}
+.auth-status:empty {
+  display: none;
+}
+.auth-status {
+  margin: 12px 0 0;
+  font-size: 0.85rem;
+}
+.remembered-list {
+  display: grid;
+  gap: 8px;
+}
+.remembered-account {
+  display: grid;
+  text-align: left;
+  gap: 2px;
+  min-height: 56px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffefa;
+  font: inherit;
+  cursor: pointer;
+}
+.quick-setup {
+  margin-bottom: 20px;
+}
+.quick-setup form {
+  display: grid;
+  gap: 12px;
 }

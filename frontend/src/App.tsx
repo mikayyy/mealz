@@ -12,11 +12,12 @@ import { SwapPage } from "./pages/SwapPage";
 import { ProfilePage } from "./pages/ProfilePage";
 import { HouseholdPage, HouseholdSetup } from "./pages/HouseholdPage";
 import { AccountPanel } from "./components/AccountPanel";
+import { PasswordScreen, QuickSetupForm } from "./components/SignIn";
 import { useMealz } from "./data/MealzProvider";
 
 function Shell() {
   const { pathname } = useLocation();
-  const { mode } = useMealz();
+  const { mode, offerQuick, dismissQuickOffer } = useMealz();
   const main = useRef<HTMLElement>(null);
   const previousPath = useRef(pathname);
   useEffect(() => {
@@ -45,7 +46,16 @@ function Shell() {
       </header>
       <AccountPanel />
       <main id="main" ref={main} tabIndex={-1}>
-        {mode === "setup" ? (
+        {mode === "live" && offerQuick ? (
+          <QuickSetupForm
+            title="Make this device yours?"
+            onDone={dismissQuickOffer}
+            onSkip={dismissQuickOffer}
+          />
+        ) : null}
+        {mode === "password" ? (
+          <PasswordScreen />
+        ) : mode === "setup" ? (
           <HouseholdSetup />
         ) : mode !== "signin" && mode !== "loading" ? (
           <Routes>
