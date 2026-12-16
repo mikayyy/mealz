@@ -278,3 +278,53 @@ test("replaced weeks cannot receive old edits and stale review decisions cannot 
     /no longer current/,
   );
 });
+
+test("taps made while a write is in flight survive the checkpoint and sync in the same flush", async () => {
+  const other: GroceryItem = { ...item, id: "item-b", name: "beans" };
+  const base = sample();
+  base.weeks[0]!.groceries.push(structuredClone(other));
+  // `stored` stands in for localStorage: every tap lands there first.
+  let stored = enqueue(base, "2026-10-19", item.id, { checked: true });
+  const remote = new Map([
+    [item.id, structuredClone(item)],
+    [other.id, structuredClone(other)],
+  ]);
+  const written: string[] = [];
+  const seen: boolean[] = [];
+  await flushQueue(
+    stored,
+    {
+      verify: async () => scope,
+      read: async () => ({
+        ...base.weeks[0]!,
+        groceries: [...remote.values()].map((i) => structuredClone(i)),
+      }),
+      write: async (request) => {
+        if (request.action !== "toggle") throw new Error();
+        written.push(request.itemId);
+        // A second, fast tap arrives before the first answer.
+        if (written.length === 1)
+          stored = enqueue(stored, "2026-10-19", other.id, { checked: true });
+        const next = {
+          ...remote.get(request.itemId)!,
+          checked: request.checked,
+          updated_at: `v${written.length + 1}`,
+        };
+        remote.set(request.itemId, next);
+        return next;
+      },
+    },
+    (value) => {
+      stored = value;
+      seen.push(
+        value.weeks[0]!.groceries.find((i) => i.id === other.id)!.checked,
+      );
+    },
+    () => stored,
+  );
+  assert.deepEqual(written, [item.id, other.id]);
+  // The second tap never flickers back to unchecked.
+  assert.deepEqual(seen, [true, true]);
+  assert.equal(stored.pending.length, 0);
+  assert.equal(remote.get(other.id)!.checked, true);
+});

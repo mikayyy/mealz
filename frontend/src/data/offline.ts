@@ -244,8 +244,12 @@ export async function flushQueue(
   snapshot: Snapshot,
   transport: QueueTransport,
   checkpoint: (value: Snapshot) => void,
+  // The newest saved state. Taps made while a write is in flight are added to
+  // storage, not to this flush's copy; reading them back before each step and
+  // after each ack keeps a checkpoint from wiping them out.
+  latest: (fallback: Snapshot) => Snapshot = (fallback) => fallback,
 ): Promise<Snapshot> {
-  let current = snapshot;
+  let current = latest(snapshot);
   if (!current.pending.length) return current;
   // One scope check and one read per week per flush, not per queued tap.
   if (!sameScope(await transport.verify(), current.scope))
@@ -253,7 +257,7 @@ export async function flushQueue(
       "The account or household changed. Sign in again before syncing.",
     );
   const reads = new Map<string, SavedWeek | null>();
-  while (current.pending.length) {
+  while ((current = latest(current)).pending.length) {
     const operation = current.pending[0];
     if (!operation) break;
     if (!reads.has(operation.weekStart))
@@ -288,6 +292,7 @@ export async function flushQueue(
       ...fresh,
       groceries: fresh.groceries.map((i) => (i.id === item.id ? result : i)),
     });
+    current = latest(current);
     current = {
       ...current,
       pending: current.pending

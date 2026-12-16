@@ -341,6 +341,14 @@ export function MealzProvider({ children }: { children: ReactNode }) {
             persist(localStorage, value);
             publish(value);
           },
+          // Storage holds every tap, including ones made mid-flush.
+          (fallback) => {
+            try {
+              return readSnapshot(localStorage, fallback.scope) ?? fallback;
+            } catch {
+              return fallback;
+            }
+          },
         );
         if (ticket === epoch.current) setError("");
       } catch (cause) {

@@ -46,6 +46,17 @@ test("check-offs sync to the household, queue offline, and the latest tap wins",
     created_at: "2026-10-01",
     updated_at: "v1",
   };
+  const lime = {
+    ...server,
+    id: "grocery-b",
+    name: "lime",
+    source_key: "lime::count",
+  };
+  const items: Record<string, typeof server> = {
+    [server.id]: server,
+    [lime.id]: lime,
+  };
+  let slow = false;
   const patches: Array<Record<string, unknown>> = [];
   let current = "";
   await page.route("**/api/**", async (route) => {
@@ -91,9 +102,11 @@ test("check-offs sync to the household, queue offline, and the latest tap wins",
     if (url.pathname === "/api/plan" && request.method() === "PATCH") {
       const body = request.postDataJSON() as Record<string, unknown>;
       patches.push(body);
-      server.checked = body.checked as boolean;
-      server.updated_at = `v${patches.length + 1}`;
-      return route.fulfill({ json: { item: server, revision: 3 } });
+      const target = items[body.itemId as string]!;
+      if (slow) await new Promise((done) => setTimeout(done, 400));
+      target.checked = body.checked as boolean;
+      target.updated_at = `v${patches.length + 1}`;
+      return route.fulfill({ json: { item: { ...target }, revision: 3 } });
     }
     if (url.pathname === "/api/plan")
       return route.fulfill({
@@ -113,7 +126,7 @@ test("check-offs sync to the household, queue offline, and the latest tap wins",
             revision: 3,
           },
           meals: [meal],
-          groceryItems: [server],
+          groceryItems: [server, lime],
         },
       });
     return route.fulfill({ status: 404, json: { error: "Unknown route" } });
@@ -180,4 +193,21 @@ test("check-offs sync to the household, queue offline, and the latest tap wins",
   expect(server.checked).toBe(false);
   await expect(page.getByText("Changes sync to your household.")).toBeVisible();
   await expect(cucumber).not.toBeChecked();
+
+  // Fast taps while the server is slow: the second tap must not flick back
+  // when the first one's answer arrives, and both reach the household.
+  slow = true;
+  const limeBox = page.getByRole("checkbox", {
+    name: "1 whole lime",
+    exact: true,
+  });
+  await cucumber.check();
+  await limeBox.check();
+  await page.waitForTimeout(500);
+  await expect(limeBox).toBeChecked();
+  await expect.poll(() => patches.length).toBe(4);
+  await expect.poll(() => lime.checked).toBe(true);
+  expect(server.checked).toBe(true);
+  await expect(cucumber).toBeChecked();
+  await expect(limeBox).toBeChecked();
 });
